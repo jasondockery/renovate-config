@@ -3,13 +3,13 @@
   "schemaVersion": 1,
   "source": {
     "repository": "jasondockery/compass",
-    "commit": "c09357932297c584b3e3e75c2bebca42e84d9a80",
-    "tree": "7dc1d145ba8c0a0c4f3df6e5acd7cf3d3a29089a",
-    "fingerprintSha256": "16913086cd9f4e4088279c726151323ffdaba5656229b8baa456c8ea175fa498",
+    "commit": "682ee1d1cf982863589f608d071c2f226371ac45",
+    "tree": "f354fe2dd0e8f2d035437a6f81ea42b4939f7696",
+    "fingerprintSha256": "a338513d69969c686693e7b9d6d6c8abaa74744b6a1f2d1a3be8457e7586fbae",
     "dirty": false
   },
-  "artifactSha256": "491a8128fb4f21c3244cca81aa2d9b59e0d6495f361e61a6b7c669980799767e",
-  "artifactBytes": 996032,
+  "artifactSha256": "1d5bfa80d16222853368b2516a2508676ff3bbb2e5b8a3a8fababae0809e59b1",
+  "artifactBytes": 1006024,
   "includedFiles": [
     {
       "path": ".agents/skills/acceptance-evidence/SKILL.md",
@@ -433,8 +433,8 @@
     },
     {
       "path": "COMPASS.md",
-      "sha256": "35ded0fc22f58a399cb62e69aa1a337ff2367bc12be4627f78cd878255d38a9e",
-      "bytes": 55730
+      "sha256": "89f47d66e2aaf24cb917904bf03a422bbab936dd52f659e6dee79596e15a84ea",
+      "bytes": 57645
     },
     {
       "path": "TERMINOLOGY.md",
@@ -443,7 +443,7 @@
     },
     {
       "path": "agent-routing-surfaces.json",
-      "sha256": "634fbc2718fe9ae5024568c0e3a7512f05638b0e405676a79d6c95bb4c1b4656",
+      "sha256": "389a3d9d5e022ca63b3792e11dbf823a4561f19d8ff3ec5248a8faeb354232cb",
       "bytes": 23003
     },
     {
@@ -503,8 +503,8 @@
     },
     {
       "path": "scripts/check-projection.mjs",
-      "sha256": "818affa923744feb6b5b88a93e4c981e60cb270a52d4c090625761ea9003b18f",
-      "bytes": 111354
+      "sha256": "8b92e78696332964340e8b934586a244b2783bf72ffbb67df4e568b21f980bcb",
+      "bytes": 112490
     },
     {
       "path": "scripts/validate-json-schema.mjs",
@@ -533,8 +533,8 @@
     },
     {
       "path": "skills/agent-orchestration/SKILL.md",
-      "sha256": "6c38758522bbc60a65dded83b4601c4eb79196fe9d3fd90ebb698295a01912a6",
-      "bytes": 20996
+      "sha256": "db4f18f3a3d8084ee4b1b3f9154693d217da17c359db680e4e185e8f18390cf9",
+      "bytes": 21444
     },
     {
       "path": "skills/agent-orchestration/agents/openai.yaml",
@@ -573,8 +573,8 @@
     },
     {
       "path": "skills/ci-workflow-change/SKILL.md",
-      "sha256": "92da1042e65377e0a50f4b655b6ee58ba32b77c2a30210d9fcc6273c5eb4f5a5",
-      "bytes": 7883
+      "sha256": "ecc208fea744fb627933c4318411bef54ddaa3cdef759d3145240e311eb1f132",
+      "bytes": 8113
     },
     {
       "path": "skills/ci-workflow-change/agents/openai.yaml",
@@ -623,8 +623,8 @@
     },
     {
       "path": "skills/developer-tool-change/SKILL.md",
-      "sha256": "ec297f228885038b88cf4877afce6d9d5d51267c0d0a4c1dad471448766ced4e",
-      "bytes": 3147
+      "sha256": "c84cd91f710a3e493e511b0bbd62738f3d6bec26917eefd92c46468d3e801f34",
+      "bytes": 3302
     },
     {
       "path": "skills/developer-tool-change/agents/openai.yaml",
@@ -663,8 +663,8 @@
     },
     {
       "path": "skills/github-delivery-workflow/SKILL.md",
-      "sha256": "8203695bc96fabe2559a9c99392ddfb38cba7fe481989d1b5fcc265da64bd467",
-      "bytes": 11933
+      "sha256": "90ff49ac048f67c3aecf5e161eedd25ca8b3d6ae05c101276054bc26bfb63fcf",
+      "bytes": 12058
     },
     {
       "path": "skills/github-delivery-workflow/agents/openai.yaml",
@@ -693,8 +693,8 @@
     },
     {
       "path": "skills/independent-code-review/SKILL.md",
-      "sha256": "0772cc94449dd78cb5b044fb08953ba2921cb58bff31bc34668209a35f359bb5",
-      "bytes": 17201
+      "sha256": "e6bb5317f10f0c66fc512a0a867bfe6ad06e535d1cf4aaba12e737134c18cf28",
+      "bytes": 18378
     },
     {
       "path": "skills/independent-code-review/agents/openai.yaml",
@@ -763,8 +763,8 @@
     },
     {
       "path": "skills/repeatable-agent-execution/SKILL.md",
-      "sha256": "29276bec2648b3f4fab6e9f74d4899cb691f5cae8c9a9b83f06e3c74f2dc18b2",
-      "bytes": 10492
+      "sha256": "bb7a8d228c8a691bb0849b50b502ae4891c22fced519dd5318908db5d3473d06",
+      "bytes": 11257
     },
     {
       "path": "skills/repeatable-agent-execution/agents/openai.yaml",
@@ -823,8 +823,8 @@
     },
     {
       "path": "skills/skill-authoring/SKILL.md",
-      "sha256": "609d721161ae4d19758ccb060e32e54cf86e265b64b3a39a3c3ea91c2e7a941e",
-      "bytes": 6135
+      "sha256": "cf1ed5a0474b0a79ba779f46ffd047edf06163c43eaa77e2b3882e6e95c186a2",
+      "bytes": 6628
     },
     {
       "path": "skills/skill-authoring/agents/openai.yaml",
@@ -863,8 +863,8 @@
     },
     {
       "path": "skills/testing-strategy/SKILL.md",
-      "sha256": "f3de305542dbabea3834a9f50cc9122b0146b368e114065282d7b10ac231cdaa",
-      "bytes": 7044
+      "sha256": "bba436b7ab35846cbb389d5a8d8371d2041baa91801ede054fc58ef40e7c40f0",
+      "bytes": 8090
     },
     {
       "path": "skills/testing-strategy/agents/openai.yaml",
@@ -934,7 +934,7 @@
   ],
   "validation": {
     "result": "passed",
-    "receiptSha256": "60a40056c63a04f644b6bab9dc598d91e18d34da876891f289b523e0a4d2790c",
+    "receiptSha256": "ec48bcca4b36244c1c24e763ef61c55f02f3b520eeca438dd7ebc1d6f1e8ebe3",
     "command": "scripts/validate-compass"
   }
 }

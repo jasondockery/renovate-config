@@ -148,7 +148,9 @@ Core, every review:
 - Consumers of changed shared code, including unchanged readers.
 - Acceptance criteria item by item; an unrequested removal is a finding.
 - Tests prove the behavior: reverting it fails a committed test, and each
-  rejected input has a negative control.
+  rejected input has a negative control. An existing test that fails on the
+  revert satisfies this, as does a new test at the cheapest boundary that
+  reproduces the bug; never request tests for unreachable cases.
 - Docs, comments, and the pull request body match the code.
 - User-facing behavior and accessibility in every affected state.
 - Repository rules enforced by the repository's own guards.
@@ -193,6 +195,8 @@ clearance.
 | Medium | A real defect with limited reach, or a missing required proof. |
 | Low | A minor defect or gap that does not change the claimed behavior. |
 | Nit | Wording or clarity only. |
+
+Duplicate per-branch full entry-point tests are a Low test-cost finding.
 
 Report every finding seen in the round at once. No finding quota exists.
 
@@ -263,7 +267,22 @@ the default branch that shares no files with the candidate needs no new round.
 ## 7. Automated-reviewer feedback
 
 Automated or hosted review is optional input unless the repository requires
-it. When its feedback exists, reconcile it through this same loop:
+it. A repository or its owner may declare hosted review **not used**, recorded
+in the consumer-owned `AGENTS.md` beside the round budget. Where it is declared
+not used, hosted output is not a review input, not coverage, and not a merge
+gate; nobody waits for it; and no disposition or round budget applies to it.
+The coordinator may pass a specific hosted finding that looks like a real
+defect to the local reviewer as an ordinary input, handled like any other
+finding. The local review defined here is the gate either way.
+
+Owner record, 2026-10-30: for repositories whose GitHub owner is the Compass
+owner's account, hosted or automated review is not used by default, so those
+repositories need no line of their own; a repository's `AGENTS.md` may opt back
+in. This record sets no default for any other owner's repositories; each owner
+decides its own.
+
+Where hosted review is used or required, and its feedback exists, reconcile it
+through this same loop:
 
 1. The checker or maker, not the reviewer, retrieves the complete inventory and
    gives it to the reviewer as a frozen input: review bodies, inline comments,
@@ -308,5 +327,6 @@ class escapes repeatedly, sharpen the checklist or add a guard through
 - No Medium-or-higher finding is unfixed, unrebutted, or only ticketed, unless
   the owner directed that disposition at the ceiling. Where the standing
   contribution workflow applies, no finding of any severity is.
-- Automated-reviewer findings, when present, all have dispositions.
+- Automated-reviewer findings, when hosted review is used and they are
+  present, all have dispositions.
 - The record lists what was not proved.

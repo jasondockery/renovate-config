@@ -4,6 +4,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
+  assertGithubActionsPolicy,
   assertReviewedPolicy,
   namedPresetValidatorArguments,
   policyValidatorArguments,
@@ -122,4 +123,113 @@ test('groundwork-core named preset enables the core submodule rule without resta
   assert.equal(rule.groupName, 'groundwork-core')
   assert.equal(rule.commitMessageTopic, 'groundwork-core')
   assert.equal(rule.automerge, false)
+})
+
+const FIXED_NOW = Date.parse('2026-06-01T12:00:00.000Z')
+const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000
+
+function stubGithubActionsRuntime(overrides = {}) {
+  return {
+    resolved: {
+      pinDigests: true,
+      minimumReleaseAge: '5 days',
+      internalChecksFilter: 'strict',
+    },
+    now: () => FIXED_NOW,
+    getVersioning: (name) => {
+      assert.equal(name, 'github-actions')
+      return { name }
+    },
+    applyPackageRules: async (dep) => ({ ...dep }),
+    filterInternalChecks: async (_config, _versioning, _updateType, releases) => ({
+      pendingChecks: FIXED_NOW - Date.parse(releases[0].releaseTimestamp) < FIVE_DAYS_MS,
+    }),
+    applyMinimumReleaseAgeToDigestUpdate: async (update, config, _res, _resolved, timestamp) => {
+      if (config.internalChecksFilter === 'strict' && FIXED_NOW - Date.parse(timestamp) < FIVE_DAYS_MS) {
+        update.pendingChecks = true
+      }
+    },
+    ...overrides,
+  }
+}
+
+test('assertGithubActionsPolicy accepts compliant SHA-pinned action and workflow policy', async () => {
+  await assert.doesNotReject(() => assertGithubActionsPolicy(stubGithubActionsRuntime()))
+})
+
+test('assertGithubActionsPolicy rejects weakened pinDigests, age floor, filter, or digest boundary behavior', async () => {
+  const cases = [
+    [
+      'workflow depType losing pinDigests',
+      {
+        applyPackageRules: async (dep) => ({
+          ...dep,
+          pinDigests: dep.depType === 'workflow' ? false : true,
+        }),
+      },
+      /pin digests/,
+    ],
+    [
+      'action depType lowering minimumReleaseAge',
+      {
+        applyPackageRules: async (dep) => ({
+          ...dep,
+          minimumReleaseAge: dep.updateType === 'patch' ? '3 days' : '5 days',
+        }),
+      },
+      /five-day floor/,
+    ],
+    [
+      'relaxing internalChecksFilter',
+      {
+        applyPackageRules: async (dep) => ({
+          ...dep,
+          internalChecksFilter: 'none',
+        }),
+      },
+      /fail closed/,
+    ],
+    [
+      'versioned update not pending under five days',
+      {
+        filterInternalChecks: async () => ({ pendingChecks: false }),
+      },
+      /one minute under five days must remain pending/,
+    ],
+    [
+      'versioned update still pending over five days',
+      {
+        filterInternalChecks: async () => ({ pendingChecks: true }),
+      },
+      /one minute over five days must advance/,
+    ],
+    [
+      'pinDigest update not pending under five days',
+      {
+        applyMinimumReleaseAgeToDigestUpdate: async (update, _config, _res, _resolved, timestamp) => {
+          if (update.updateType === 'digest' && FIXED_NOW - Date.parse(timestamp) < FIVE_DAYS_MS) {
+            update.pendingChecks = true
+          }
+        },
+      },
+      /pinDigest update one minute under five days must remain pending/,
+    ],
+    [
+      'digest update still pending over five days',
+      {
+        applyMinimumReleaseAgeToDigestUpdate: async (update) => {
+          update.pendingChecks = true
+        },
+      },
+      /digest update one minute over five days must advance/,
+    ],
+  ]
+
+  for (const [label, overrides, pattern] of cases) {
+    await assert.rejects(
+      () => assertGithubActionsPolicy(stubGithubActionsRuntime(overrides)),
+      pattern,
+      `must reject: ${label}`
+    )
+  }
 })

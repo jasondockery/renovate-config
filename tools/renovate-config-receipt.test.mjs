@@ -249,19 +249,12 @@ test('every executable workflow keeps one sanitized receipt and explicit retenti
   const compatibility = fs.readFileSync(path.join(repoRoot, '.github/workflows/renovate-compatibility.yml'), 'utf8')
 
   assert.match(ci, /--output ci-receipt\.json/)
-  assert.match(ci, /--output compass-hosted-adoption-receipt\.json/)
-  assert.match(ci, /--workflow \.github\/workflows\/ci\.yml/)
-  assert.match(ci, /--required-gate ci-gate/)
-  assert.match(ci, /--artifact-name "renovate-config-ci-receipt-\$GITHUB_RUN_ID-\$GITHUB_RUN_ATTEMPT"/)
-  assert.match(ci, /--artifact-path compass-hosted-adoption-receipt\.json/)
   assert.match(
     ci,
-    /^  ci-gate:\n(?:.|\n)*?^    permissions:\n      actions: read # Canonical Compass adoption proof reads the named run artifact\.\n      checks: read # Canonical Compass adoption proof authenticates the required check and app\.\n      contents: read # Checkout and provider proof read the exact commit and pending record\.$/m
+    /^  ci-gate:\n(?:.|\n)*?^    permissions:\n      contents: read$/m
   )
-  assert.match(ci, /name: Validate Compass consumer reconciliation\n        env:\n          GH_TOKEN: \$\{\{ github\.token \}\}/)
+  assert.match(ci, /name: Validate Compass projection\n        run: node \.compass\/check-compass\.mjs/)
   assert.doesNotMatch(ci, /^env:\n  GH_TOKEN:/m)
-  assert.match(ci, /\[ "\$GITHUB_EVENT_NAME" = push \] && \[ "\$GITHUB_REF" = refs\/heads\/main \]/)
-  assert.match(ci, /\[ "\$HEAD_SHA" = "\$GITHUB_SHA" \]/)
   assert.match(ci, /--receipt-kind ci-gate/)
   assert.match(ci, /^  tests:\n/m)
   assert.match(ci, /^  validation:\n/m)

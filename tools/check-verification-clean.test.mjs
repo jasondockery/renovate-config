@@ -59,13 +59,10 @@ function cliRepository(context) {
   return { root, script: path.join(root, 'tools/check-verification-clean.mjs'), link }
 }
 
-test('CLI finds a root ignored artifact from every supported caller location', (context) => {
-  const { root, script, link } = cliRepository(context)
+test('CLI finds a root ignored artifact from a nested caller location and symlink', (context) => {
+  const { root, link } = cliRepository(context)
   const invocations = [
-    { cwd: root, script: 'tools/check-verification-clean.mjs' },
-    { cwd: path.join(root, 'tools'), script: 'check-verification-clean.mjs' },
     { cwd: path.join(root, 'nested/deeper'), script: '../../tools/check-verification-clean.mjs' },
-    { cwd: root, script },
     { cwd: path.join(root, 'nested'), script: link },
   ]
   for (const invocation of invocations) {

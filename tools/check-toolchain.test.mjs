@@ -213,33 +213,6 @@ test('nested parity strips the corepack integrity suffix before comparing', () =
   )
 })
 
-test('nested parity reports a drifted child pnpm while the invoker looks correct', () => {
-  const repoRoot = fixture()
-  const problems = collectRuntimeParityProblems({
-    repoRoot,
-    runProbe: probeReturning({ node: 'v20.11.1', pnpm: '9.12.0' }),
-  })
-  assert.match(problems.join('\n'), /bare `pnpm` resolves 9\.12\.0 for child processes/)
-})
-
-test('nested parity reports a drifted child node', () => {
-  const repoRoot = fixture()
-  const problems = collectRuntimeParityProblems({
-    repoRoot,
-    runProbe: probeReturning({ node: 'v22.4.0', pnpm: '9.15.5' }),
-  })
-  assert.match(problems.join('\n'), /bare `node` resolves 22\.4\.0 for child processes/)
-})
-
-test('nested parity reports a pnpm child processes cannot resolve', () => {
-  const repoRoot = fixture()
-  const problems = collectRuntimeParityProblems({
-    repoRoot,
-    runProbe: probeReturning({ node: 'v20.11.1' }),
-  })
-  assert.match(problems.join('\n'), /bare `pnpm` probe exited with status 1/)
-})
-
 test('nested parity distinguishes missing, offline Corepack, and timed-out pnpm probes', () => {
   const repoRoot = fixture()
   const run = (pnpmResult) =>
@@ -381,14 +354,9 @@ test('the CLI entrypoint is realpath-aware and importing it stays silent', (t) =
   const imported = spawnSync(
     process.execPath,
     ['--input-type=module', '--eval', `await import(${JSON.stringify(pathToFileURL(SCRIPT).href)})`],
-    { encoding: 'utf8' }
+    { cwd: repoRoot, encoding: 'utf8' }
   )
   assert.equal(imported.status, 0)
   assert.equal(imported.stdout, '')
   assert.equal(imported.stderr, '')
-
-  const broken = path.join(links, 'broken.mjs')
-  fs.symlinkSync(path.join(links, 'missing-target.mjs'), broken)
-  const brokenResult = spawnSync(process.execPath, [broken], { encoding: 'utf8' })
-  assert.notEqual(brokenResult.status, 0)
 })

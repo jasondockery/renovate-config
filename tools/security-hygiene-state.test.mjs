@@ -15,22 +15,30 @@ const SCRIPT = path.join(
   'security-hygiene-state.mjs'
 )
 
-function runFixture(contents, { missing = false } = {}) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'hygiene-state-'))
+function runFixture(contents, { missing = false, symlink = false } = {}) {
+  const prefix = symlink ? 'hygiene state links with spaces-' : 'hygiene-state-'
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   const statePath = path.join(directory, 'state.json')
   if (!missing) fs.writeFileSync(statePath, contents)
-  const result = spawnSync(process.execPath, [SCRIPT, statePath], {
+  let entrypoint = SCRIPT
+  if (symlink) {
+    entrypoint = path.join(directory, 'state helper.mjs')
+    fs.symlinkSync(SCRIPT, entrypoint)
+  }
+  const result = spawnSync(process.execPath, [entrypoint, statePath], {
     encoding: 'utf8',
   })
   fs.rmSync(directory, { recursive: true, force: true })
   return result
 }
 
-test('valid false monitor state emits exact GitHub outputs', () => {
+test('valid false monitor state emits exact GitHub outputs through a realpath-aware CLI entrypoint', () => {
   const state = parseHygieneState('{"monitorBroken":false,"overdueCount":0}')
   assert.deepEqual(state, { monitorBroken: false, overdueCount: 0 })
   assert.equal(formatGitHubOutputs(state), 'monitor_broken=false\noverdue_count=0')
-  const result = runFixture('{"monitorBroken":false,"overdueCount":0}')
+  const result = runFixture('{"monitorBroken":false,"overdueCount":0}', {
+    symlink: process.platform !== 'win32',
+  })
   assert.equal(result.status, 0)
   assert.equal(result.stdout, 'monitor_broken=false\noverdue_count=0\n')
 })

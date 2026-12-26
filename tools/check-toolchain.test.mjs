@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   collectRuntimeParityProblems,
   collectPnpmOwnerProblems,
@@ -334,7 +334,7 @@ test('a PATH-shadowing pnpm is caught by the real default probe, launched from r
   }
 })
 
-test('the CLI entrypoint is realpath-aware', (t) => {
+test('the CLI entrypoint is realpath-aware and importing it stays silent', (t) => {
   if (process.platform === 'win32') return t.skip('symlink fixture')
   const repoRoot = fixture({ '.node-version': 'not-exact\n' })
   const links = fs.mkdtempSync(path.join(os.tmpdir(), 'toolchain links with spaces-'))
@@ -350,4 +350,13 @@ test('the CLI entrypoint is realpath-aware', (t) => {
   })
   assert.equal(invoked.status, 1)
   assert.match(invoked.stderr, /\.node-version must contain one exact semantic version in x\.y\.z form/)
+
+  const imported = spawnSync(
+    process.execPath,
+    ['--input-type=module', '--eval', `await import(${JSON.stringify(pathToFileURL(SCRIPT).href)})`],
+    { cwd: repoRoot, encoding: 'utf8' }
+  )
+  assert.equal(imported.status, 0)
+  assert.equal(imported.stdout, '')
+  assert.equal(imported.stderr, '')
 })

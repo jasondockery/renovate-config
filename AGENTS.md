@@ -184,5 +184,13 @@ commit is duplicated proof, not stronger proof — the commit changes no bytes.
 When the task is already "commit and push", go straight to the commit and prove
 after it, and do not hand-run what a hook is about to run.
 
+The blocking change-proposal CI tier (`ci-gate`, aggregating parallel `tests`,
+`validation`, `renovate-integration`, and `workflow-security`) has a **5-minute
+(300s) wall-clock budget**, with the `tests` lane (`pnpm test`) budgeted at
+**30s** wall-clock on hosted CI. Over budget, shard by measured duration, then
+select affected tests, then slim the suite under
+`skills/testing-strategy/SKILL.md` §8; never merely raise the budget or a job
+timeout to absorb growth.
+
 `specs/verification.md` owns what those commands bind, proof reuse, handoff
 reporting, hook budgets, and cross-repository receipt mapping.

@@ -99,11 +99,23 @@ function makeNativeDiscoveryObserved(root) {
   fs.writeFileSync(evidencePath, `${JSON.stringify(evidence, null, 2)}\n`)
 }
 
+async function withRestoredFile(root, relativePath, fn) {
+  const file = path.join(root, relativePath)
+  const original = fs.readFileSync(file)
+  try {
+    return await fn(file)
+  } finally {
+    fs.rmSync(file, { recursive: true, force: true })
+    fs.writeFileSync(file, original)
+  }
+}
+
 test('Compass projection and consumer reconciliation match the issued authority', async () => {
   assert.deepEqual(await checkCompassProjection(repositoryRoot), [])
 })
 
 test('canonical Compass validation binds every exact identity dimension', async () => {
+  const root = fixture()
   const cases = [
     ['sourceCommit', '0'.repeat(40)],
     ['sourceTree', '0'.repeat(40)],
@@ -114,30 +126,35 @@ test('canonical Compass validation binds every exact identity dimension', async 
     ['artifactReceiptSha256', '0'.repeat(64)],
   ]
   for (const [field, value] of cases) {
-    const root = fixture()
-    mutateRecord(root, (record) => { record.records[0].authorityIdentity[field] = value })
-    assert.match(
-      (await checkCompassConsumerReconciliation(root)).join('\n'),
-      /direct authority identity does not equal the containing projection receipt/u,
-      field
-    )
+    await withRestoredFile(root, 'tools/compass-consumer-reconciliation.json', async () => {
+      mutateRecord(root, (record) => { record.records[0].authorityIdentity[field] = value })
+      assert.match(
+        (await checkCompassConsumerReconciliation(root)).join('\n'),
+        /direct authority identity does not equal the containing projection receipt/u,
+        field
+      )
+    })
   }
 })
 
 test('canonical Compass validation rejects state, candidate, and adoption-contract drift', async () => {
-  const relationshipRoot = fixture()
-  mutateRecord(relationshipRoot, (record) => { record.records[0].relationship = 'via-authority' })
-  assert.match((await checkCompassConsumerReconciliation(relationshipRoot)).join('\n'), /viaAuthority/u)
-
-  const missingRoot = fixture()
-  mutateRecord(missingRoot, (record) => { record.records.pop() })
-  assert.match((await checkCompassConsumerReconciliation(missingRoot)).join('\n'), /every issued candidate/u)
-
-  const contractRoot = fixture()
-  mutateRecord(contractRoot, (record) => {
-    record.records[0].adoptionContract.requiredGate = ''
+  const root = fixture()
+  await withRestoredFile(root, 'tools/compass-consumer-reconciliation.json', async () => {
+    mutateRecord(root, (record) => { record.records[0].relationship = 'via-authority' })
+    assert.match((await checkCompassConsumerReconciliation(root)).join('\n'), /viaAuthority/u)
   })
-  assert.match((await checkCompassConsumerReconciliation(contractRoot)).join('\n'), /hosted authority is invalid/u)
+
+  await withRestoredFile(root, 'tools/compass-consumer-reconciliation.json', async () => {
+    mutateRecord(root, (record) => { record.records.pop() })
+    assert.match((await checkCompassConsumerReconciliation(root)).join('\n'), /every issued candidate/u)
+  })
+
+  await withRestoredFile(root, 'tools/compass-consumer-reconciliation.json', async () => {
+    mutateRecord(root, (record) => {
+      record.records[0].adoptionContract.requiredGate = ''
+    })
+    assert.match((await checkCompassConsumerReconciliation(root)).join('\n'), /hosted authority is invalid/u)
+  })
 })
 
 test('offline verification preserves local cross-binding while provider adoption stays explicit', async () => {
@@ -225,30 +242,36 @@ test('consumer adoption history preserves authenticated predecessor epochs immut
     /current reconciliation duplicates candidate/u
   )
 
-  const mutated = fixture()
-  mutateHistory(mutated, (history) => {
-    history.epochs[0].snapshot.records[0].adoptionEvidence.hostedRun.runId += 1
+  const root = fixture()
+  await withRestoredFile(root, 'tools/compass-consumer-adoption-history.json', async () => {
+    mutateHistory(root, (history) => {
+      history.epochs[0].snapshot.records[0].adoptionEvidence.hostedRun.runId += 1
+    })
+    assert.match((await checkCompassConsumerReconciliation(root)).join('\n'), /digest does not match/u)
   })
-  assert.match((await checkCompassConsumerReconciliation(mutated)).join('\n'), /digest does not match/u)
 
-  const truncated = fixture()
-  mutateHistory(truncated, (history) => { history.epochs = [] })
-  assert.match((await checkCompassConsumerReconciliation(truncated)).join('\n'), /retain at least/u)
-
-  const duplicateSequence = fixture()
-  mutateHistory(duplicateSequence, (history) => { history.epochs.push(structuredClone(history.epochs[0])) })
-  assert.match((await checkCompassConsumerReconciliation(duplicateSequence)).join('\n'), /sequence, predecessor, or state/u)
-
-  const reusedIdentity = fixture()
-  const historicalIdentity = structuredClone(sourceHistory.epochs[0].snapshot.records[0].authorityIdentity)
-  mutateRecord(reusedIdentity, (record) => { record.records[0].authorityIdentity = historicalIdentity })
-  assert.match((await checkCompassConsumerReconciliation(reusedIdentity)).join('\n'), /reuses a historical adopted identity/u)
-
-  const droppedCandidate = fixture()
-  mutateRecord(droppedCandidate, (record) => {
-    record.records = record.records.filter(({ candidateId }) => candidateId !== 'sta-compass-shift-to-authority')
+  await withRestoredFile(root, 'tools/compass-consumer-adoption-history.json', async () => {
+    mutateHistory(root, (history) => { history.epochs = [] })
+    assert.match((await checkCompassConsumerReconciliation(root)).join('\n'), /retain at least/u)
   })
-  assert.match((await checkCompassConsumerReconciliation(droppedCandidate)).join('\n'), /dropped historical candidate/u)
+
+  await withRestoredFile(root, 'tools/compass-consumer-adoption-history.json', async () => {
+    mutateHistory(root, (history) => { history.epochs.push(structuredClone(history.epochs[0])) })
+    assert.match((await checkCompassConsumerReconciliation(root)).join('\n'), /sequence, predecessor, or state/u)
+  })
+
+  await withRestoredFile(root, 'tools/compass-consumer-reconciliation.json', async () => {
+    const historicalIdentity = structuredClone(sourceHistory.epochs[0].snapshot.records[0].authorityIdentity)
+    mutateRecord(root, (record) => { record.records[0].authorityIdentity = historicalIdentity })
+    assert.match((await checkCompassConsumerReconciliation(root)).join('\n'), /reuses a historical adopted identity/u)
+  })
+
+  await withRestoredFile(root, 'tools/compass-consumer-reconciliation.json', async () => {
+    mutateRecord(root, (record) => {
+      record.records = record.records.filter(({ candidateId }) => candidateId !== 'sta-compass-shift-to-authority')
+    })
+    assert.match((await checkCompassConsumerReconciliation(root)).join('\n'), /dropped historical candidate/u)
+  })
 })
 
 test('consumer-native discovery remains explicit and blocks false completion', () => {
@@ -296,13 +319,16 @@ test('renovate-config delegates authority binding and generic projection semanti
 })
 
 test('renovate-config rejects receipt-byte and projected-byte drift', async () => {
-  const receiptRoot = fixture()
-  fs.appendFileSync(path.join(receiptRoot, '.compass/receipt.json'), '\n')
-  assert.match((await checkCompassProjection(receiptRoot)).join('\n'), /receipt/u)
+  const root = fixture()
+  await withRestoredFile(root, '.compass/receipt.json', async (file) => {
+    fs.appendFileSync(file, '\n')
+    assert.match((await checkCompassProjection(root)).join('\n'), /receipt/u)
+  })
 
-  const doctrineRoot = fixture()
-  fs.appendFileSync(path.join(doctrineRoot, '.compass/COMPASS.md'), '\nindependent policy\n')
-  assert.match((await checkCompassProjection(doctrineRoot)).join('\n'), /COMPASS\.md/u)
+  await withRestoredFile(root, '.compass/COMPASS.md', async (file) => {
+    fs.appendFileSync(file, '\nindependent policy\n')
+    assert.match((await checkCompassProjection(root)).join('\n'), /COMPASS\.md/u)
+  })
 })
 
 test('renovate-config wrapper retains repository-local AGENTS routing', async () => {
@@ -338,34 +364,38 @@ test('skill discovery requires every receipt-bound canonical skill in each decla
   assert.match(checkSkillDiscovery(symlinkParentRoot, receipt).join('\n'), /symlink parent/u)
 })
 
-test('skill discovery rejects a malformed or unreadable skill selection receipt with an exact message', () => {
+test('skill discovery rejects a malformed or unreadable skill selection receipt with an exact message', async () => {
   const receipt = JSON.parse(fs.readFileSync(path.join(repositoryRoot, '.compass/receipt.json'), 'utf8'))
   const selectionPath = '.compass/skill-selection-receipt.json'
+  const root = fixture()
 
-  const malformedRoot = fixture()
-  fs.writeFileSync(path.join(malformedRoot, selectionPath), '{ not json\n')
-  const malformed = checkSkillDiscovery(malformedRoot, receipt)
-  assert.ok(
-    malformed.some((problem) => problem.startsWith('Compass skill selection receipt is unreadable: ')),
-    malformed.join('\n')
-  )
+  await withRestoredFile(root, selectionPath, (file) => {
+    fs.writeFileSync(file, '{ not json\n')
+    const malformed = checkSkillDiscovery(root, receipt)
+    assert.ok(
+      malformed.some((problem) => problem.startsWith('Compass skill selection receipt is unreadable: ')),
+      malformed.join('\n')
+    )
+  })
 
-  const unreadableRoot = fixture()
-  fs.rmSync(path.join(unreadableRoot, selectionPath))
-  fs.mkdirSync(path.join(unreadableRoot, selectionPath))
-  const unreadable = checkSkillDiscovery(unreadableRoot, receipt)
-  assert.ok(
-    unreadable.some((problem) => problem.startsWith('Compass skill selection receipt is unreadable: EISDIR')),
-    unreadable.join('\n')
-  )
+  await withRestoredFile(root, selectionPath, (file) => {
+    fs.rmSync(file)
+    fs.mkdirSync(file)
+    const unreadable = checkSkillDiscovery(root, receipt)
+    assert.ok(
+      unreadable.some((problem) => problem.startsWith('Compass skill selection receipt is unreadable: EISDIR')),
+      unreadable.join('\n')
+    )
+  })
 
   // A missing receipt (ENOENT) is the only tolerated absence: no selection filter, no unreadable problem.
-  const absentRoot = fixture()
-  fs.rmSync(path.join(absentRoot, selectionPath))
-  assert.equal(
-    checkSkillDiscovery(absentRoot, receipt).some((problem) => problem.includes('selection receipt is unreadable')),
-    false
-  )
+  await withRestoredFile(root, selectionPath, (file) => {
+    fs.rmSync(file)
+    assert.equal(
+      checkSkillDiscovery(root, receipt).some((problem) => problem.includes('selection receipt is unreadable')),
+      false
+    )
+  })
 })
 
 test('skill discovery rejects an adapter entry for a skill the selection receipt does not select', () => {

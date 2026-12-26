@@ -50,6 +50,8 @@ test('structured extraction records inherit their package-file manager', () => {
 
 const GITHUB_ACTIONS_TEMPLATE =
   '{{depName}}@{{#if newDigest}}{{newDigest}}{{#if newValue}} # {{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}{{/unless}}'
+const GITHUB_WORKFLOW_TEMPLATE =
+  '{{depName}}/.github/workflows/reusable.yml@{{#if newDigest}}{{newDigest}}{{#if newValue}} # {{newValue}}{{/if}}{{/if}}{{#unless newDigest}}{{newValue}}{{/unless}}'
 
 function sampleGithubActionsDetails() {
   return [
@@ -67,12 +69,23 @@ function sampleGithubActionsDetails() {
     {
       manager: 'github-actions',
       packageFile: '.github/workflows/fixture.yml',
+      depName: 'actions/example',
+      depType: 'workflow',
+      datasource: 'github-tags',
+      currentValue: 'v1.0.0',
+      currentDigest: '1111111111111111111111111111111111111111',
+      replaceString: 'actions/example/.github/workflows/reusable.yml@1111111111111111111111111111111111111111 # v1.0.0',
+      autoReplaceStringTemplate: GITHUB_WORKFLOW_TEMPLATE,
+    },
+    {
+      manager: 'github-actions',
+      packageFile: '.github/workflows/fixture.yml',
       depName: 'actions/setup-node',
       depType: 'action',
       datasource: 'github-tags',
       currentValue: 'v6',
-      currentDigest: '53b83947a5a98c8d113130e565377fae1a50d02f',
-      replaceString: 'actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6',
+      currentDigest: '249970729cb0ef3589644e2896645e5dc5ba9c38',
+      replaceString: 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6',
       autoReplaceStringTemplate: GITHUB_ACTIONS_TEMPLATE,
     },
     {
@@ -90,11 +103,14 @@ function sampleGithubActionsDetails() {
 }
 
 function offlineGithubActionsTemplateCompiler(template, context) {
-  assert.equal(template, GITHUB_ACTIONS_TEMPLATE)
+  let prefix
+  if (template === GITHUB_ACTIONS_TEMPLATE) prefix = context.depName
+  else if (template === GITHUB_WORKFLOW_TEMPLATE) prefix = `${context.depName}/.github/workflows/reusable.yml`
+  else assert.fail(`unexpected template: ${template}`)
   if (context.newDigest) {
-    return `${context.depName}@${context.newDigest}${context.newValue ? ` # ${context.newValue}` : ''}`
+    return `${prefix}@${context.newDigest}${context.newValue ? ` # ${context.newValue}` : ''}`
   }
-  return `${context.depName}@${context.newValue}`
+  return `${prefix}@${context.newValue}`
 }
 
 test('parseExtractedDependencyDetails preserves github-actions metadata and templates', () => {
@@ -114,19 +130,27 @@ test('parseExtractedDependencyDetails preserves github-actions metadata and temp
 
 test('assertGithubActionsShaExtraction accepts valid SHA-pinned and tag-only workflow refs', () => {
   const extracted = assertGithubActionsShaExtraction(sampleGithubActionsDetails())
+  assert.equal(extracted.fullSha.depType, 'action')
   assert.equal(extracted.fullSha.currentValue, 'v7.0.1')
+  assert.equal(extracted.majorOnlySha.depType, 'action')
   assert.equal(extracted.majorOnlySha.currentValue, 'v6')
+  assert.equal(extracted.tagOnly.depType, 'action')
   assert.equal(extracted.tagOnly.currentDigest, '')
+  assert.equal(extracted.reusableWorkflow.depType, 'workflow')
+  assert.equal(extracted.reusableWorkflow.currentValue, 'v1.0.0')
 })
 
-test('assertGithubActionsShaExtraction rejects missing comments, bad digests, wrong datasource, or stripped replaceString', () => {
+test('assertGithubActionsShaExtraction rejects missing comments, wrong depType, bad digests, wrong datasource, or stripped replaceString', () => {
   const mutations = [
+    ['wrong depType on action ref', (deps) => { deps[0].depType = 'workflow' }],
+    ['wrong depType on reusable workflow ref', (deps) => { deps[1].depType = 'action' }],
     ['missing full-SHA comment value', (deps) => { deps[0].currentValue = '' }],
     ['non-40-char digest', (deps) => { deps[0].currentDigest = '3d3c42e5' }],
     ['wrong datasource', (deps) => { deps[0].datasource = 'github-releases' }],
     ['replaceString dropping comment', (deps) => { deps[0].replaceString = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' }],
-    ['missing autoReplaceStringTemplate', (deps) => { deps[1].autoReplaceStringTemplate = '' }],
-    ['unexpected digest on tag-only ref', (deps) => { deps[2].currentDigest = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }],
+    ['reusable workflow replaceString dropping path', (deps) => { deps[1].replaceString = 'actions/example@1111111111111111111111111111111111111111 # v1.0.0' }],
+    ['missing autoReplaceStringTemplate', (deps) => { deps[2].autoReplaceStringTemplate = '' }],
+    ['unexpected digest on tag-only ref', (deps) => { deps[3].currentDigest = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }],
     ['missing action entry', (deps) => { deps.pop() }],
   ]
 
@@ -143,6 +167,10 @@ test('assertGithubActionsRewriteTemplates verifies SHA-pinned and pinDigest temp
   assert.equal(rendered.fullShaRendered, 'actions/checkout@11d5960a11111111111111111111111111111111 # v7.0.2')
   assert.equal(rendered.majorOnlyRendered, 'actions/setup-node@2222222222222222222222222222222222222222 # v7')
   assert.equal(rendered.pinDigestRendered, 'actions/upload-artifact@3333333333333333333333333333333333333333 # v4')
+  assert.equal(
+    rendered.reusableWorkflowRendered,
+    'actions/example/.github/workflows/reusable.yml@4444444444444444444444444444444444444444 # v1.1.0'
+  )
 
   assert.throws(
     () => assertGithubActionsRewriteTemplates(extracted, (_template, context) => `${context.depName}@${context.newDigest}`),
@@ -150,11 +178,20 @@ test('assertGithubActionsRewriteTemplates verifies SHA-pinned and pinDigest temp
   )
   assert.throws(
     () =>
-      assertGithubActionsRewriteTemplates(extracted, (_template, context) =>
+      assertGithubActionsRewriteTemplates(extracted, (template, context) =>
         context.depName === 'actions/upload-artifact'
           ? `${context.depName}@${context.newDigest}`
-          : offlineGithubActionsTemplateCompiler(GITHUB_ACTIONS_TEMPLATE, context)
+          : offlineGithubActionsTemplateCompiler(template, context)
       ),
     /owner\/action@<newDigest> # <original ref>/
+  )
+  assert.throws(
+    () =>
+      assertGithubActionsRewriteTemplates(extracted, (template, context) =>
+        context.depName === 'actions/example'
+          ? `${context.depName}@${context.newDigest} # ${context.newValue}`
+          : offlineGithubActionsTemplateCompiler(template, context)
+      ),
+    /owner\/repo\/\.github\/workflows\/<file>@<newDigest> # <newValue>/
   )
 })

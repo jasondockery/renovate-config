@@ -188,9 +188,9 @@ function validateAcceptedPolicy(repoRoot, environment, run) {
   )
 }
 
-function release(millisecondsOld, version = '1.1.0') {
+function release(millisecondsOld) {
   return {
-    version,
+    version: '1.1.0',
     releaseTimestamp: new Date(Date.now() - millisecondsOld).toISOString(),
   }
 }
@@ -289,8 +289,8 @@ function extractPyenvPython(repoRoot, extractPackageFile) {
   })
 }
 
-async function policyResult(filterInternalChecks, versioning, config, millisecondsOld, updateType = 'minor', version = '1.1.0') {
-  return filterInternalChecks(config, versioning, updateType, [release(millisecondsOld, version)])
+async function policyResult(filterInternalChecks, versioning, config, millisecondsOld) {
+  return filterInternalChecks(config, versioning, 'minor', [release(millisecondsOld)])
 }
 
 const GITHUB_ACTIONS_UPDATE_TYPES = Object.freeze([
@@ -405,9 +405,10 @@ export async function assertGithubActionsPolicy({
         true,
         justOverTimestamp
       )
-      assert.notEqual(
+      // Renovate leaves pendingChecks unset when a digest update is not pending.
+      assert.equal(
         overUpdate.pendingChecks,
-        true,
+        undefined,
         `github-actions ${depType} ${updateType} update one minute over five days must advance`
       )
     }

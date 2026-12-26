@@ -16,21 +16,31 @@ const WORKFLOW_FIXTURE_PATH = '.github/workflows/fixture.yml'
 const EXPECTED_GITHUB_ACTIONS_REFS = Object.freeze({
   fullSha: Object.freeze({
     depName: 'actions/checkout',
+    depType: 'action',
     currentValue: 'v7.0.1',
     currentDigest: '3d3c42e5aac5ba805825da76410c181273ba90b1',
     replaceString: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
   }),
   majorOnlySha: Object.freeze({
     depName: 'actions/setup-node',
+    depType: 'action',
     currentValue: 'v6',
-    currentDigest: '53b83947a5a98c8d113130e565377fae1a50d02f',
-    replaceString: 'actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6',
+    currentDigest: '249970729cb0ef3589644e2896645e5dc5ba9c38',
+    replaceString: 'actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6',
   }),
   tagOnly: Object.freeze({
     depName: 'actions/upload-artifact',
+    depType: 'action',
     currentValue: 'v4',
     currentDigest: '',
     replaceString: 'actions/upload-artifact@v4',
+  }),
+  reusableWorkflow: Object.freeze({
+    depName: 'actions/example',
+    depType: 'workflow',
+    currentValue: 'v1.0.0',
+    currentDigest: '1111111111111111111111111111111111111111',
+    replaceString: 'actions/example/.github/workflows/reusable.yml@1111111111111111111111111111111111111111 # v1.0.0',
   }),
 })
 const EXPECTED = Object.freeze([
@@ -40,6 +50,7 @@ const EXPECTED = Object.freeze([
   { manager: 'github-actions', depName: 'actions/checkout' },
   { manager: 'github-actions', depName: 'actions/setup-node' },
   { manager: 'github-actions', depName: 'actions/upload-artifact' },
+  { manager: 'github-actions', depName: 'actions/example' },
   { manager: 'github-actions', depName: 'ghcr.io/gitleaks/gitleaks' },
   { manager: 'github-actions', depName: 'ubuntu' },
   { manager: 'nodenv', depName: 'node' },
@@ -155,6 +166,11 @@ export function assertGithubActionsShaExtraction(details) {
     const actual = byDepName.get(expected.depName)
     assert.ok(actual, `github-actions extraction must include ${expected.depName} from ${WORKFLOW_FIXTURE_PATH}`)
     assert.equal(
+      actual.depType,
+      expected.depType,
+      `${expected.depName} must extract with depType ${expected.depType}`
+    )
+    assert.equal(
       actual.currentValue,
       expected.currentValue,
       `${expected.depName} currentValue must come from its version ref or comment`
@@ -224,10 +240,23 @@ export function assertGithubActionsRewriteTemplates(extracted, compileTemplate) 
     'pinDigest update must render owner/action@<newDigest> # <original ref>'
   )
 
+  const nextWorkflowDigest = '4444444444444444444444444444444444444444'
+  const reusableWorkflowRendered = compileTemplate(extracted.reusableWorkflow.autoReplaceStringTemplate, {
+    depName: extracted.reusableWorkflow.depName,
+    newDigest: nextWorkflowDigest,
+    newValue: 'v1.1.0',
+  })
+  assert.equal(
+    reusableWorkflowRendered,
+    `${extracted.reusableWorkflow.depName}/.github/workflows/reusable.yml@${nextWorkflowDigest} # v1.1.0`,
+    'reusable workflow update must render owner/repo/.github/workflows/<file>@<newDigest> # <newValue>'
+  )
+
   return {
     fullShaRendered,
     majorOnlyRendered,
     pinDigestRendered,
+    reusableWorkflowRendered,
   }
 }
 

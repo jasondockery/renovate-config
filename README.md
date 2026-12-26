@@ -2,18 +2,17 @@
 
 ## Engineering direction
 
-This repository is the first consumer of the Compass engineering authority.
-`.compass/COMPASS.md`, `.compass/TERMINOLOGY.md`, the projected structured
-policies and authority registry, and the receipt-listed shared skills are
-offline projections from the exact clean Compass commit recorded in
-`.compass/receipt.json`. `pnpm check:compass` verifies every projected byte,
-the issued authority registry, and the local reconciliation structure and
-identity while remaining an offline check. It also verifies
-`tools/compass-consumer-reconciliation.json`, this repository's direct-consumer
-record, without a sibling Compass checkout. `pnpm compass:adoption:check` is the
-explicit canonical provider-bound adoption command and requires an Actions-,
-Checks-, and Contents-read GitHub token. Renovate-specific policy, workflows,
-acceptance, and release procedures remain local.
+This repository consumes the Compass engineering authority via offline Wave 2
+projection. `.compass/COMPASS.md`, `.compass/check-compass.mjs`, and the 8
+consolidated shared skills under `skills/` (with policy-free discovery pointers
+under `.agents/skills/` and `.claude/skills/`) are pinned in
+`.compass/compass.lock.json` to exact clean Compass source commit
+`28d26ec2343bd45deb5ea3dba0dd477f96be188b`. `node .compass/check-compass.mjs`
+and `pnpm check:compass` verify every projected byte, discovery adapter,
+`AGENTS.md` / `CLAUDE.md` budget, and repo-local skill route offline without a
+sibling Compass checkout. Renovate-specific policy, workflows, acceptance,
+local skills (`live-renovate-acceptance`, `renovate-config-toolchain-authority`),
+and release procedures remain local.
 
 The projected contract source is the repository-bound source-hold successor
 `0b6911dbf66240fe7dfeee2808e1d51663dcdfaa` (tree

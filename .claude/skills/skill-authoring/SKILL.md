@@ -1,6 +1,6 @@
 ---
 name: skill-authoring
-description: Writes or revises an agent skill that every agent tool can discover and load, covering when a skill is justified, the overlap check, the Agent Skills layout and frontmatter, a trigger-style description, progressive disclosure, vendor-neutral wording, dated sources, and trigger evals. Use when creating, renaming, splitting, merging, or rewriting a skill or its description, or when deciding whether repeated guidance should become a skill. Not for repository instruction files that only route to skills, and not for the domain content a skill teaches (load that domain's own skill).
+description: Creates, consolidates, or revises reusable agent skills and their discovery adapters. Use when adding, renaming, splitting, merging, or rewriting a skill or its trigger description, or deciding whether repeated guidance belongs in a skill. Not for repository AGENTS.md routing pointers or domain rules taught by another skill.
 ---
 
 # skill-authoring adapter

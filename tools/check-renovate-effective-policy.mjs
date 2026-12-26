@@ -188,9 +188,9 @@ function validateAcceptedPolicy(repoRoot, environment, run) {
   )
 }
 
-function release(millisecondsOld) {
+function release(millisecondsOld, version = '1.1.0') {
   return {
-    version: '1.1.0',
+    version,
     releaseTimestamp: new Date(Date.now() - millisecondsOld).toISOString(),
   }
 }
@@ -289,8 +289,129 @@ function extractPyenvPython(repoRoot, extractPackageFile) {
   })
 }
 
-async function policyResult(filterInternalChecks, versioning, config, millisecondsOld) {
-  return filterInternalChecks(config, versioning, 'minor', [release(millisecondsOld)])
+async function policyResult(filterInternalChecks, versioning, config, millisecondsOld, updateType = 'minor', version = '1.1.0') {
+  return filterInternalChecks(config, versioning, updateType, [release(millisecondsOld, version)])
+}
+
+const GITHUB_ACTIONS_UPDATE_TYPES = Object.freeze([
+  'major',
+  'minor',
+  'patch',
+  'pin',
+  'digest',
+  'pinDigest',
+])
+
+const GITHUB_ACTIONS_VERSIONED_UPDATES = Object.freeze([
+  ['major', 'v5.0.0'],
+  ['minor', 'v4.3.0'],
+  ['patch', 'v4.2.3'],
+])
+
+export async function assertGithubActionsPolicy({
+  resolved,
+  applyPackageRules,
+  filterInternalChecks,
+  applyMinimumReleaseAgeToDigestUpdate,
+  getVersioning,
+  now = () => Date.now(),
+}) {
+  const ghaVersioning = getVersioning('github-actions')
+  const justUnderTimestamp = new Date(now() - JUST_UNDER_FIVE_DAYS).toISOString()
+  const justOverTimestamp = new Date(now() - JUST_OVER_FIVE_DAYS).toISOString()
+
+  for (const [depType, depName] of [
+    ['action', 'actions/checkout'],
+    ['workflow', 'owner/repo'],
+  ]) {
+    const baseDependency = {
+      ...resolved,
+      manager: 'github-actions',
+      depType,
+      datasource: 'github-tags',
+      versioning: 'github-actions',
+      depName,
+      packageName: depName,
+      currentValue: 'v4.2.2',
+      currentVersion: 'v4.2.2',
+    }
+
+    for (const updateType of GITHUB_ACTIONS_UPDATE_TYPES) {
+      const effective = await applyPackageRules(
+        { ...baseDependency, updateType },
+        `github-actions-${depType}-${updateType}-proof`
+      )
+      assert.equal(
+        effective.pinDigests,
+        true,
+        `github-actions ${depType} ${updateType} updates must pin digests`
+      )
+      assert.equal(
+        effective.minimumReleaseAge,
+        '5 days',
+        `github-actions ${depType} ${updateType} updates must keep the five-day floor`
+      )
+      assert.equal(
+        effective.internalChecksFilter,
+        'strict',
+        `github-actions ${depType} ${updateType} updates must fail closed while releases age`
+      )
+    }
+
+    const effectiveDep = await applyPackageRules(baseDependency, `github-actions-${depType}-age-proof`)
+    assert.equal(effectiveDep.pinDigests, true, `github-actions ${depType} must pin digests`)
+    assert.equal(effectiveDep.minimumReleaseAge, '5 days', `github-actions ${depType} must keep the five-day floor`)
+    assert.equal(effectiveDep.internalChecksFilter, 'strict', `github-actions ${depType} must keep strict internal checks`)
+
+    for (const [updateType, version] of GITHUB_ACTIONS_VERSIONED_UPDATES) {
+      const justUnder = await filterInternalChecks(effectiveDep, ghaVersioning, updateType, [
+        { version, releaseTimestamp: justUnderTimestamp },
+      ])
+      assert.equal(
+        justUnder.pendingChecks,
+        true,
+        `github-actions ${depType} ${updateType} release one minute under five days must remain pending`
+      )
+      const justOver = await filterInternalChecks(effectiveDep, ghaVersioning, updateType, [
+        { version, releaseTimestamp: justOverTimestamp },
+      ])
+      assert.equal(
+        justOver.pendingChecks,
+        false,
+        `github-actions ${depType} ${updateType} release one minute over five days must advance`
+      )
+    }
+
+    for (const updateType of ['digest', 'pinDigest']) {
+      const underUpdate = { updateType }
+      await applyMinimumReleaseAgeToDigestUpdate(
+        underUpdate,
+        effectiveDep,
+        { updates: [underUpdate] },
+        true,
+        justUnderTimestamp
+      )
+      assert.equal(
+        underUpdate.pendingChecks,
+        true,
+        `github-actions ${depType} ${updateType} update one minute under five days must remain pending`
+      )
+
+      const overUpdate = { updateType }
+      await applyMinimumReleaseAgeToDigestUpdate(
+        overUpdate,
+        effectiveDep,
+        { updates: [overUpdate] },
+        true,
+        justOverTimestamp
+      )
+      assert.notEqual(
+        overUpdate.pendingChecks,
+        true,
+        `github-actions ${depType} ${updateType} update one minute over five days must advance`
+      )
+    }
+  }
 }
 
 export async function checkEffectivePolicy({
@@ -310,6 +431,7 @@ export async function checkEffectivePolicy({
     { resolveConfigPresets },
     { applyPackageRules },
     { filterInternalChecks },
+    { applyMinimumReleaseAgeToDigestUpdate },
     { api: semver },
     { extractPackageFile: extractMisePackageFile },
     { extractPackageFile: extractAsdfPackageFile },
@@ -324,6 +446,7 @@ export async function checkEffectivePolicy({
     importRenovateModule(runtimeRoot, 'config/presets/index.js'),
     importRenovateModule(runtimeRoot, 'util/package-rules/index.js'),
     importRenovateModule(runtimeRoot, 'workers/repository/process/lookup/filter-checks.js'),
+    importRenovateModule(runtimeRoot, 'workers/repository/process/lookup/digest.js'),
     importRenovateModule(runtimeRoot, 'modules/versioning/semver/index.js'),
     importRenovateModule(runtimeRoot, 'modules/manager/mise/extract.js'),
     importRenovateModule(runtimeRoot, 'modules/manager/asdf/extract.js'),
@@ -352,6 +475,14 @@ export async function checkEffectivePolicy({
   assert.equal(npmJustUnder.pendingChecks, true, 'an npm release one minute under five days must remain pending')
   const npmJustOver = await policyResult(filterInternalChecks, semver, effectiveNpm, JUST_OVER_FIVE_DAYS)
   assert.equal(npmJustOver.pendingChecks, false, 'an npm release one minute over five days must advance')
+
+  await assertGithubActionsPolicy({
+    resolved,
+    applyPackageRules,
+    filterInternalChecks,
+    applyMinimumReleaseAgeToDigestUpdate,
+    getVersioning,
+  })
 
   const effectiveNonNpm = await applyPackageRules(dependency(resolved, {
     datasource: 'github-releases',
@@ -615,7 +746,7 @@ export async function checkEffectivePolicy({
   )
   assert.notEqual(otherDefaultOnly.groupName, 'groundwork-core')
 
-  output.log(`ok: Renovate ${expectedVersion} resolved daily mature updates, five-day normal age, unenforceable bump/rollback age declined, human-reviewed security bypass, weekly lockfile maintenance, Python line-bump dashboard approval, and opt-in groundwork-core submodule pin bumps`)
+  output.log(`ok: Renovate ${expectedVersion} resolved daily mature updates, five-day normal age, SHA-pinned GitHub Actions policy, unenforceable bump/rollback age declined, human-reviewed security bypass, weekly lockfile maintenance, Python line-bump dashboard approval, and opt-in groundwork-core submodule pin bumps`)
   return { ok: true, version: expectedVersion }
 }
 

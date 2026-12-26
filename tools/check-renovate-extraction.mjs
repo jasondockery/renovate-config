@@ -1,20 +1,45 @@
 #!/usr/bin/env node
+import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { findPinnedRenovateRoot } from './pinned-renovate-runtime.mjs'
+import { findPinnedRenovateRoot, importRenovateModule } from './pinned-renovate-runtime.mjs'
 import { readRenovateVersion } from './renovate-runtime.mjs'
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fixtureRoot = path.join(repositoryRoot, 'tools/fixtures/dependency-extraction')
+const SHA_PATTERN = /^[0-9a-f]{40}$/u
+const WORKFLOW_FIXTURE_PATH = '.github/workflows/fixture.yml'
+const EXPECTED_GITHUB_ACTIONS_REFS = Object.freeze({
+  fullSha: Object.freeze({
+    depName: 'actions/checkout',
+    currentValue: 'v7.0.1',
+    currentDigest: '3d3c42e5aac5ba805825da76410c181273ba90b1',
+    replaceString: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
+  }),
+  majorOnlySha: Object.freeze({
+    depName: 'actions/setup-node',
+    currentValue: 'v6',
+    currentDigest: '53b83947a5a98c8d113130e565377fae1a50d02f',
+    replaceString: 'actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6',
+  }),
+  tagOnly: Object.freeze({
+    depName: 'actions/upload-artifact',
+    currentValue: 'v4',
+    currentDigest: '',
+    replaceString: 'actions/upload-artifact@v4',
+  }),
+})
 const EXPECTED = Object.freeze([
   { manager: 'npm', depName: 'is-number' },
   { manager: 'dockerfile', depName: 'ubuntu' },
   { manager: 'docker-compose', depName: 'postgres' },
   { manager: 'github-actions', depName: 'actions/checkout' },
+  { manager: 'github-actions', depName: 'actions/setup-node' },
+  { manager: 'github-actions', depName: 'actions/upload-artifact' },
   { manager: 'github-actions', depName: 'ghcr.io/gitleaks/gitleaks' },
   { manager: 'github-actions', depName: 'ubuntu' },
   { manager: 'nodenv', depName: 'node' },
@@ -52,9 +77,9 @@ export function extractionEnvironment(source, tempRoot) {
   }
 }
 
-function visitPackageFiles(value, found) {
+function visitPackageFiles(value, found, includeDetails = false) {
   if (Array.isArray(value)) {
-    for (const entry of value) visitPackageFiles(entry, found)
+    for (const entry of value) visitPackageFiles(entry, found, includeDetails)
     return
   }
   if (value === null || typeof value !== 'object') return
@@ -68,27 +93,38 @@ function visitPackageFiles(value, found) {
           if (typeof depName !== 'string') continue
           const currentValue = typeof dependency.currentValue === 'string' ? dependency.currentValue : ''
           const currentDigest = typeof dependency.currentDigest === 'string' ? dependency.currentDigest : ''
-          found.set(`${manager}\0${relative}\0${depName}\0${currentValue}\0${currentDigest}`, {
+          const base = {
             manager,
             packageFile: relative,
             depName,
             currentValue,
             currentDigest,
-          })
+          }
+          const record = includeDetails
+            ? {
+                ...base,
+                depType: typeof dependency.depType === 'string' ? dependency.depType : '',
+                datasource: typeof dependency.datasource === 'string' ? dependency.datasource : '',
+                replaceString: typeof dependency.replaceString === 'string' ? dependency.replaceString : '',
+                autoReplaceStringTemplate:
+                  typeof dependency.autoReplaceStringTemplate === 'string' ? dependency.autoReplaceStringTemplate : '',
+              }
+            : base
+          found.set(`${manager}\0${relative}\0${depName}\0${currentValue}\0${currentDigest}`, record)
         }
       }
     }
   }
-  for (const child of Object.values(value)) visitPackageFiles(child, found)
+  for (const child of Object.values(value)) visitPackageFiles(child, found, includeDetails)
 }
 
-export function parseExtractedDependencies(output) {
+function parseExtractedRecords(output, includeDetails) {
   const found = new Map()
   for (const line of output.split(/\r?\n/u)) {
     if (!line.startsWith('{')) continue
     try {
       const record = JSON.parse(line)
-      if (record.msg === 'Extracted dependencies') visitPackageFiles(record, found)
+      if (record.msg === 'Extracted dependencies') visitPackageFiles(record, found, includeDetails)
     } catch {
       // npx and Renovate can emit non-JSON diagnostic lines around structured logs.
     }
@@ -98,6 +134,101 @@ export function parseExtractedDependencies(output) {
       `${right.manager}\0${right.packageFile}\0${right.depName}\0${right.currentValue}\0${right.currentDigest}`
     )
   )
+}
+
+export function parseExtractedDependencies(output) {
+  return parseExtractedRecords(output, false)
+}
+
+export function parseExtractedDependencyDetails(output) {
+  return parseExtractedRecords(output, true)
+}
+
+export function assertGithubActionsShaExtraction(details) {
+  const workflowDeps = details.filter(
+    (entry) => entry.manager === 'github-actions' && entry.packageFile === WORKFLOW_FIXTURE_PATH
+  )
+  const byDepName = new Map(workflowDeps.map((entry) => [entry.depName, entry]))
+  const extracted = {}
+
+  for (const [key, expected] of Object.entries(EXPECTED_GITHUB_ACTIONS_REFS)) {
+    const actual = byDepName.get(expected.depName)
+    assert.ok(actual, `github-actions extraction must include ${expected.depName} from ${WORKFLOW_FIXTURE_PATH}`)
+    assert.equal(
+      actual.currentValue,
+      expected.currentValue,
+      `${expected.depName} currentValue must come from its version ref or comment`
+    )
+    assert.equal(
+      actual.currentDigest,
+      expected.currentDigest,
+      `${expected.depName} currentDigest must match its SHA pin state`
+    )
+    if (expected.currentDigest) {
+      assert.match(
+        actual.currentDigest,
+        SHA_PATTERN,
+        `${expected.depName} currentDigest must be a 40-character hex SHA`
+      )
+    }
+    assert.equal(actual.datasource, 'github-tags', `${expected.depName} must use datasource github-tags`)
+    assert.equal(
+      actual.replaceString,
+      expected.replaceString,
+      `${expected.depName} replaceString must preserve the comment and pin syntax`
+    )
+    assert.ok(
+      typeof actual.autoReplaceStringTemplate === 'string' && actual.autoReplaceStringTemplate.length > 0,
+      `${expected.depName} must expose an autoReplaceStringTemplate`
+    )
+    extracted[key] = actual
+  }
+
+  return extracted
+}
+
+export function assertGithubActionsRewriteTemplates(extracted, compileTemplate) {
+  const nextFullDigest = '11d5960a11111111111111111111111111111111'
+  const fullShaRendered = compileTemplate(extracted.fullSha.autoReplaceStringTemplate, {
+    depName: extracted.fullSha.depName,
+    newDigest: nextFullDigest,
+    newValue: 'v7.0.2',
+  })
+  assert.equal(
+    fullShaRendered,
+    `${extracted.fullSha.depName}@${nextFullDigest} # v7.0.2`,
+    'SHA-pinned action update must render owner/action@<newDigest> # <newValue>'
+  )
+
+  const nextMajorDigest = '2222222222222222222222222222222222222222'
+  const majorOnlyRendered = compileTemplate(extracted.majorOnlySha.autoReplaceStringTemplate, {
+    depName: extracted.majorOnlySha.depName,
+    newDigest: nextMajorDigest,
+    newValue: 'v7',
+  })
+  assert.equal(
+    majorOnlyRendered,
+    `${extracted.majorOnlySha.depName}@${nextMajorDigest} # v7`,
+    'major-only SHA-pinned action update must preserve the major-only version comment'
+  )
+
+  const pinDigest = '3333333333333333333333333333333333333333'
+  const pinDigestRendered = compileTemplate(extracted.tagOnly.autoReplaceStringTemplate, {
+    depName: extracted.tagOnly.depName,
+    newDigest: pinDigest,
+    newValue: extracted.tagOnly.currentValue,
+  })
+  assert.equal(
+    pinDigestRendered,
+    `${extracted.tagOnly.depName}@${pinDigest} # ${extracted.tagOnly.currentValue}`,
+    'pinDigest update must render owner/action@<newDigest> # <original ref>'
+  )
+
+  return {
+    fullShaRendered,
+    majorOnlyRendered,
+    pinDigestRendered,
+  }
 }
 
 function copyFixture(targetRoot, repoRoot) {
@@ -122,15 +253,17 @@ function copyFixture(targetRoot, repoRoot) {
   fs.copyFileSync(path.join(repoRoot, '.renovate-version'), path.join(targetRoot, '.renovate-version'))
 }
 
-export function checkExtraction({
+export async function checkExtraction({
   repoRoot = repositoryRoot,
   run = spawnSync,
   environment = process.env,
   output = console,
 } = {}) {
   const version = readRenovateVersion(repoRoot)
-  const runtimeManifest = JSON.parse(fs.readFileSync(path.join(findPinnedRenovateRoot(environment), 'package.json'), 'utf8'))
+  const runtimeRoot = findPinnedRenovateRoot(environment)
+  const runtimeManifest = JSON.parse(fs.readFileSync(path.join(runtimeRoot, 'package.json'), 'utf8'))
   if (runtimeManifest.version !== version) throw new Error('PATH Renovate does not match .renovate-version')
+  const { compile: compileTemplate } = await importRenovateModule(runtimeRoot, 'util/template/index.js')
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-extraction-'))
   fs.chmodSync(tempRoot, 0o700)
   try {
@@ -147,7 +280,8 @@ export function checkExtraction({
       throw new Error(`pinned Renovate extraction exited ${String(result.status)}: ${(result.stderr || result.stdout || '').trim()}`)
     }
 
-    const found = parseExtractedDependencies(`${result.stdout ?? ''}\n${result.stderr ?? ''}`)
+    const combinedOutput = `${result.stdout ?? ''}\n${result.stderr ?? ''}`
+    const found = parseExtractedDependencies(combinedOutput)
     const pairs = new Set(found.map(({ manager, depName }) => `${manager}\0${depName}`))
     const missing = EXPECTED.filter(({ manager, depName }) => !pairs.has(`${manager}\0${depName}`))
     if (missing.length > 0) {
@@ -155,7 +289,12 @@ export function checkExtraction({
         `pinned Renovate extraction missed: ${missing.map(({ manager, depName }) => `${manager}:${depName}`).join(', ')}`
       )
     }
-    output.log(`ok: Renovate ${version} extracted ${EXPECTED.length} required manager/dependency pairs`)
+    const details = parseExtractedDependencyDetails(combinedOutput)
+    const githubActions = assertGithubActionsShaExtraction(details)
+    assertGithubActionsRewriteTemplates(githubActions, compileTemplate)
+    output.log(
+      `ok: Renovate ${version} extracted ${EXPECTED.length} required manager/dependency pairs and verified SHA-pinned GitHub Actions extraction and rewrite templates`
+    )
     return { ok: true, version, found }
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true })
@@ -165,7 +304,7 @@ export function checkExtraction({
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : ''
 if (invokedPath === fileURLToPath(import.meta.url)) {
   try {
-    checkExtraction()
+    await checkExtraction()
   } catch (error) {
     console.error(`dependency extraction contract failed: ${error.message}`)
     process.exitCode = 1

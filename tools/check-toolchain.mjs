@@ -349,6 +349,7 @@ export function collectRuntimeParityProblems({
   const probeEnvironment = {
     ...process.env,
     COREPACK_ENABLE_NETWORK: '0',
+    NODE_DISABLE_COMPILE_CACHE: '1',
   }
 
   const spawnedNode = runProbe('node', ['--version'], {

@@ -294,8 +294,8 @@ export async function checkExtraction({
   if (runtimeManifest.version !== version) throw new Error('PATH Renovate does not match .renovate-version')
   const { compile: compileTemplate } = await importRenovateModule(runtimeRoot, 'util/template/index.js')
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-extraction-'))
-  fs.chmodSync(tempRoot, 0o700)
   try {
+    fs.chmodSync(tempRoot, 0o700)
     copyFixture(tempRoot, repoRoot)
     const result = run('renovate', extractionArguments(), {
       cwd: tempRoot,

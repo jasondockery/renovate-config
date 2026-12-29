@@ -270,7 +270,7 @@ async function exactShaCiReceipt(expectedSha, desired, client) {
 function runVerify() {
   const result = spawnSync('pnpm', ['verify'], {
     cwd: repositoryRoot,
-    env: process.env,
+    env: { ...process.env, NODE_DISABLE_COMPILE_CACHE: '1' },
     stdio: 'inherit',
     timeout: 300_000,
   })

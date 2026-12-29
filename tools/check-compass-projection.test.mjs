@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import test, { after } from 'node:test'
+import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   checkCompassProjection,
@@ -10,16 +10,10 @@ import {
 } from './check-compass-projection.mjs'
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const fixtureRoots = new Set()
 
-after(() => {
-  for (const root of fixtureRoots) fs.rmSync(root, { recursive: true, force: true })
-  fixtureRoots.clear()
-})
-
-function fixture() {
+function fixture(context) {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'renovate-compass-'))
-  fixtureRoots.add(root)
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }))
   for (const relativePath of ['.agents', '.claude', '.compass', 'skills']) {
     fs.cpSync(path.join(repositoryRoot, relativePath), path.join(root, relativePath), { recursive: true })
   }
@@ -32,18 +26,18 @@ test('Compass projection, discovery adapters, and repo-local skills are valid', 
   assert.deepEqual(await checkCompassProjection(repositoryRoot), [])
 })
 
-test('Compass projection rejects projected file drift and unexpected .compass entries', async () => {
-  const root = fixture()
+test('Compass projection rejects projected file drift and unexpected .compass entries', async (context) => {
+  const root = fixture(context)
   fs.appendFileSync(path.join(root, '.compass/COMPASS.md'), '\n<!-- drift -->\n')
   assert.match((await checkCompassProjection(root)).join('\n'), /digest or byte mismatch: \.compass\/COMPASS\.md/u)
 
-  const extraRoot = fixture()
+  const extraRoot = fixture(context)
   fs.writeFileSync(path.join(extraRoot, '.compass/stale.json'), '{}\n')
   assert.match((await checkCompassProjection(extraRoot)).join('\n'), /unexpected file in \.compass\/: \.compass\/stale\.json/u)
 })
 
-test('Compass projection rejects stale or symlinked skill discovery adapters', async () => {
-  const root = fixture()
+test('Compass projection rejects stale or symlinked skill discovery adapters', async (context) => {
+  const root = fixture(context)
   const lock = JSON.parse(fs.readFileSync(path.join(root, '.compass/compass.lock.json'), 'utf8'))
   assert.deepEqual(checkSkillAdapters(root, lock), [])
 
@@ -51,27 +45,27 @@ test('Compass projection rejects stale or symlinked skill discovery adapters', a
   fs.writeFileSync(path.join(root, '.agents/skills/stale-skill/SKILL.md'), 'stale\n')
   assert.match(checkSkillAdapters(root, lock).join('\n'), /unexpected, missing, or stale adapter entry/u)
 
-  const symlinkRoot = fixture()
+  const symlinkRoot = fixture(context)
   const target = path.join(symlinkRoot, '.claude/skills/verification/SKILL.md')
   fs.rmSync(target)
   fs.symlinkSync('../../../skills/verification/SKILL.md', target)
   assert.match((await checkCompassProjection(symlinkRoot)).join('\n'), /symlink not permitted|regular SKILL\.md adapter/u)
 })
 
-test('Compass projection rejects oversized AGENTS.md, bloated CLAUDE.md, missing routes, or missing local skills', async () => {
-  const root = fixture()
+test('Compass projection rejects oversized AGENTS.md, bloated CLAUDE.md, missing routes, or missing local skills', async (context) => {
+  const root = fixture(context)
   fs.writeFileSync(path.join(root, 'AGENTS.md'), `${'line\n'.repeat(101)}`)
   assert.match((await checkCompassProjection(root)).join('\n'), /AGENTS\.md exceeds 100 lines/u)
 
-  const routeRoot = fixture()
+  const routeRoot = fixture(context)
   fs.writeFileSync(path.join(routeRoot, 'AGENTS.md'), '# Local only\n')
   assert.match((await checkCompassProjection(routeRoot)).join('\n'), /AGENTS\.md does not route to required authority or skill: \.compass\/COMPASS\.md/u)
 
-  const claudeRoot = fixture()
+  const claudeRoot = fixture(context)
   fs.writeFileSync(path.join(claudeRoot, 'CLAUDE.md'), '# Claude\n\nline 1\nline 2\n@AGENTS.md\n')
   assert.match((await checkCompassProjection(claudeRoot)).join('\n'), /CLAUDE\.md must be a <= 3-line @AGENTS\.md adapter/u)
 
-  const localSkillRoot = fixture()
+  const localSkillRoot = fixture(context)
   fs.rmSync(path.join(localSkillRoot, 'skills/live-renovate-acceptance/SKILL.md'))
   assert.match((await checkCompassProjection(localSkillRoot)).join('\n'), /repo-local skill is missing: skills\/live-renovate-acceptance\/SKILL\.md/u)
 })

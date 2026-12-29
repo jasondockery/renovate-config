@@ -12,8 +12,9 @@ import {
 
 const SILENT = { log() {}, error() {} }
 
-function fixture() {
+function fixture(context) {
   const repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-validator-'))
+  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
   fs.writeFileSync(path.join(repoRoot, '.renovate-version'), '1.2.3\n')
   fs.writeFileSync(path.join(repoRoot, 'package.json'), '{"name":"renovate","version":"1.2.3"}\n')
   return repoRoot
@@ -31,8 +32,7 @@ test('sanitizes ambient Renovate configuration and preserves unrelated environme
 })
 
 test('runs the exact strict validators in the correct configuration modes', (context) => {
-  const repoRoot = fixture()
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
+  const repoRoot = fixture(context)
   const calls = []
   const result = validateRenovate({
     repoRoot,
@@ -72,8 +72,7 @@ test('runs the exact strict validators in the correct configuration modes', (con
 })
 
 test('continues after spawn errors, non-zero exits, and signal termination', (context) => {
-  const repoRoot = fixture()
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
+  const repoRoot = fixture(context)
   const results = [
     { error: new Error('missing npx'), status: null },
     { status: 2 },
@@ -101,8 +100,7 @@ test('continues after spawn errors, non-zero exits, and signal termination', (co
 })
 
 test('reports success only when every validator succeeds', (context) => {
-  const repoRoot = fixture()
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
+  const repoRoot = fixture(context)
   const result = validateRenovate({
     repoRoot,
     output: SILENT,

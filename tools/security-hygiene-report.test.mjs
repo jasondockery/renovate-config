@@ -952,19 +952,16 @@ test('API display values cannot inject Markdown or off-origin alert links', () =
 test('the CLI runs through a symlink in a spaces path, and import does not run main', (t) => {
   if (process.platform === 'win32') return t.skip('posix symlink fixture')
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hygiene cli '))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const link = path.join(dir, 'report-link.mjs')
   fs.symlinkSync(
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'security-hygiene-report.mjs'),
     link
   )
-  try {
-    const result = spawnSync(process.execPath, [link], {
-      encoding: 'utf8',
-      env: { ...process.env, HYGIENE_REPOS: '' },
-    })
-    assert.equal(result.status, 0)
-    assert.match(result.stdout, /Monitor health: DEGRADED/)
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
+  const result = spawnSync(process.execPath, [link], {
+    encoding: 'utf8',
+    env: { ...process.env, HYGIENE_REPOS: '' },
+  })
+  assert.equal(result.status, 0)
+  assert.match(result.stdout, /Monitor health: DEGRADED/)
 })

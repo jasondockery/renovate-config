@@ -11,10 +11,17 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 
 function runPnpm(args, options) {
   const pnpmPath = process.env.npm_execpath
-  if (pnpmPath?.endsWith('.cjs')) {
-    return execFileSync(process.execPath, [pnpmPath, ...args], options)
+  const runOptions = {
+    ...options,
+    env: {
+      ...(options?.env ?? process.env),
+      NODE_DISABLE_COMPILE_CACHE: '1',
+    },
   }
-  return execFileSync(pnpmPath || 'pnpm', args, options)
+  if (pnpmPath?.endsWith('.cjs')) {
+    return execFileSync(process.execPath, [pnpmPath, ...args], runOptions)
+  }
+  return execFileSync(pnpmPath || 'pnpm', args, runOptions)
 }
 
 test('pnpm runs a dependency-free script without creating install artifacts', (context) => {

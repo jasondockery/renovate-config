@@ -18,18 +18,20 @@ const SCRIPT = path.join(
 function runFixture(contents, { missing = false, symlink = false } = {}) {
   const prefix = symlink ? 'hygiene state links with spaces-' : 'hygiene-state-'
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  const statePath = path.join(directory, 'state.json')
-  if (!missing) fs.writeFileSync(statePath, contents)
-  let entrypoint = SCRIPT
-  if (symlink) {
-    entrypoint = path.join(directory, 'state helper.mjs')
-    fs.symlinkSync(SCRIPT, entrypoint)
+  try {
+    const statePath = path.join(directory, 'state.json')
+    if (!missing) fs.writeFileSync(statePath, contents)
+    let entrypoint = SCRIPT
+    if (symlink) {
+      entrypoint = path.join(directory, 'state helper.mjs')
+      fs.symlinkSync(SCRIPT, entrypoint)
+    }
+    return spawnSync(process.execPath, [entrypoint, statePath], {
+      encoding: 'utf8',
+    })
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
   }
-  const result = spawnSync(process.execPath, [entrypoint, statePath], {
-    encoding: 'utf8',
-  })
-  fs.rmSync(directory, { recursive: true, force: true })
-  return result
 }
 
 test('valid false monitor state emits exact GitHub outputs through a realpath-aware CLI entrypoint', () => {

@@ -49,7 +49,6 @@ async function importConsumerModule(root, relative, problems) {
 }
 
 function proveMirrorPlanning(root, sync, problems) {
-  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'toolchain-mirror-planning-'))
   const mirrors = ['.nvmrc', 'mise.toml', 'package.json']
   if (fs.existsSync(path.join(root, 'packages/cli/templates/init'))) mirrors.push(
     'packages/cli/templates/init/.node-version',
@@ -58,6 +57,7 @@ function proveMirrorPlanning(root, sync, problems) {
     'packages/cli/templates/init/package.json',
   )
   const required = ['.node-version', 'package.json', ...mirrors]
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'toolchain-mirror-planning-'))
   try {
     for (const relative of new Set(required)) {
       const target = path.join(temporary, relative)

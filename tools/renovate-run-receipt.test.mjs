@@ -71,7 +71,7 @@ function directoryIdentity(directory) {
   return `${status.dev}:${status.ino}`
 }
 
-function cliFixture({
+function cliFixture(context, {
   prefix = 'renovate-run-case-',
   logText = successfulLog(),
   phaseText = 'GitHub App token mint\t1\tpassed\t\nRenovate execution\t2\tpassed\t\n',
@@ -82,6 +82,7 @@ function cliFixture({
   summary,
 } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const logDirectory = path.join(directory, 'private-log')
   fs.mkdirSync(logDirectory, { mode: 0o700 })
   const logFile = path.join(logDirectory, 'renovate.jsonl')
@@ -315,7 +316,7 @@ test('global severity and unexpected repositories become bounded fail-closed evi
   })
 })
 
-test('action-success receipts fail on dangerous unexpected evidence but advise on informational records', () => {
+test('action-success receipts fail on dangerous unexpected evidence but advise on informational records', (context) => {
   const cases = [
     ['global-fatal', { level: 60, msg: 'global fatal' }, /global ERROR\/FATAL/],
     ['unexpected-error', { level: 50, repository: 'unexpected/error', msg: 'failed' }, /unexpected repositories/],
@@ -326,14 +327,14 @@ test('action-success receipts fail on dangerous unexpected evidence but advise o
     ],
   ]
   for (const [name, entry, evidencePattern] of cases) {
-    const fixture = cliFixture({ prefix: `renovate-${name}-`, logText: successfulLog([entry]) })
+    const fixture = cliFixture(context, { prefix: `renovate-${name}-`, logText: successfulLog([entry]) })
     const receipt = writeRenovateReceipt({ values: fixture.values, repositories: expected })
     assert.equal(receipt.result, 'failed', name)
     assert.match(receipt.facts['Structured evidence'], evidencePattern, name)
     assert.doesNotMatch(JSON.stringify(receipt), /global fatal|unexpected\/error|unexpected\/timing/, name)
   }
 
-  const informational = cliFixture({
+  const informational = cliFixture(context, {
     prefix: 'renovate-unexpected-info-',
     logText: successfulLog([{ level: 30, repository: 'unexpected/info', msg: 'Repository started' }]),
   })
@@ -341,7 +342,7 @@ test('action-success receipts fail on dangerous unexpected evidence but advise o
   assert.equal(informationalReceipt.result, 'passed')
   assert.equal(informationalReceipt.facts['Unexpected repository informational records'], '1')
 
-  const warning = cliFixture({
+  const warning = cliFixture(context, {
     prefix: 'renovate-global-warning-',
     logText: successfulLog([{ level: 40, msg: 'bounded global warning' }]),
   })
@@ -351,8 +352,9 @@ test('action-success receipts fail on dangerous unexpected evidence but advise o
   assert.doesNotMatch(JSON.stringify(warningReceipt), /bounded global warning/)
 })
 
-test('a repository error makes an action-success receipt and process fail after writing evidence', () => {
+test('a repository error makes an action-success receipt and process fail after writing evidence', (context) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-run-receipt-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const logDirectory = path.join(directory, 'private-log')
   fs.mkdirSync(logDirectory, { mode: 0o700 })
   const logFile = path.join(logDirectory, 'renovate.jsonl')
@@ -382,8 +384,8 @@ test('a repository error makes an action-success receipt and process fail after 
   assert.match(fs.readFileSync(summary, 'utf8'), /Renovate run · Failed/)
 })
 
-test('a failed token mint and skipped Renovate action produce owner-directed failure evidence', () => {
-  const fixture = cliFixture({
+test('a failed token mint and skipped Renovate action produce owner-directed failure evidence', (context) => {
+  const fixture = cliFixture(context, {
     prefix: 'renovate-token-receipt-',
     logText: '',
     phaseText:
@@ -401,8 +403,8 @@ test('a failed token mint and skipped Renovate action produce owner-directed fai
   assert.match(fs.readFileSync(fixture.summary, 'utf8'), /GitHub App token mint did not pass/)
 })
 
-test('missing successful-run timing writes a failed evidence receipt instead of losing the summary', () => {
-  const fixture = cliFixture({
+test('missing successful-run timing writes a failed evidence receipt instead of losing the summary', (context) => {
+  const fixture = cliFixture(context, {
     prefix: 'renovate-missing-evidence-',
     logText: JSON.stringify({
       level: 30,
@@ -419,9 +421,9 @@ test('missing successful-run timing writes a failed evidence receipt instead of 
   assert.match(fs.readFileSync(fixture.summary, 'utf8'), /Re-dispatch Renovate/)
 })
 
-test('a complete successful run publishes only bounded facts and deletes the raw log', () => {
+test('a complete successful run publishes only bounded facts and deletes the raw log', (context) => {
   const secretMarker = 'raw-provider-token-should-never-escape'
-  const fixture = cliFixture({
+  const fixture = cliFixture(context, {
     logText: successfulLog([{
       level: 30,
       repository: expected[0],
@@ -450,14 +452,14 @@ test('a complete successful run publishes only bounded facts and deletes the raw
   assert.doesNotMatch(fs.readFileSync(fixture.summary, 'utf8'), new RegExp(secretMarker))
 })
 
-test('a successful action without the container preflight record fails closed', () => {
+test('a successful action without the container preflight record fails closed', (context) => {
   const logWithoutPreflight = expected.map((repository, index) => ({
     level: 30,
     repository,
     msg: 'Repository timing splits (milliseconds)',
     total: (index + 1) * 1000,
   })).map((entry) => JSON.stringify(entry)).join('\n')
-  const fixture = cliFixture({ logText: logWithoutPreflight })
+  const fixture = cliFixture(context, { logText: logWithoutPreflight })
 
   const receipt = writeRenovateReceipt({ values: fixture.values, repositories: expected })
 
@@ -467,8 +469,8 @@ test('a successful action without the container preflight record fails closed', 
   assert.match(receipt.facts['Structured evidence'], /omitted the container log-mount preflight record/)
 })
 
-test('an action failure before repository completion publishes sanitized failure evidence', () => {
-  const fixture = cliFixture({
+test('an action failure before repository completion publishes sanitized failure evidence', (context) => {
+  const fixture = cliFixture(context, {
     logText: '',
     phaseText: 'GitHub App token mint\t1\tpassed\t\nRenovate execution\t2\tfailed\t\n',
     actionOutcome: 'failure',
@@ -482,7 +484,7 @@ test('an action failure before repository completion publishes sanitized failure
   assert.match(receipt.repair, /Re-dispatch Renovate/)
 })
 
-test('malformed and duplicate completion logs become sanitized failed receipts', () => {
+test('malformed and duplicate completion logs become sanitized failed receipts', (context) => {
   const duplicate = [
     { level: 30, repository: expected[0], msg: 'Repository timing splits (milliseconds)', total: 1 },
     { level: 30, repository: expected[0], msg: 'Repository timing splits (milliseconds)', total: 2 },
@@ -493,7 +495,7 @@ test('malformed and duplicate completion logs become sanitized failed receipts',
   ]
 
   for (const [name, logText] of cases) {
-    const fixture = cliFixture({ prefix: `renovate-${name}-`, logText })
+    const fixture = cliFixture(context, { prefix: `renovate-${name}-`, logText })
     const receipt = writeRenovateReceipt({ values: fixture.values, repositories: expected })
     assert.equal(fs.existsSync(fixture.logFile), false, name)
     assert.equal(receipt.result, 'failed', name)
@@ -502,8 +504,8 @@ test('malformed and duplicate completion logs become sanitized failed receipts',
   }
 })
 
-test('raw-log deletion failure is explicit, sanitized, and authoritative', () => {
-  const fixture = cliFixture()
+test('raw-log deletion failure is explicit, sanitized, and authoritative', (context) => {
+  const fixture = cliFixture(context)
   const receipt = writeRenovateReceipt(
     { values: fixture.values, repositories: expected },
     { removeLog: () => { throw new Error('host path and token must not escape') } }
@@ -517,9 +519,10 @@ test('raw-log deletion failure is explicit, sanitized, and authoritative', () =>
   assert.doesNotMatch(fs.readFileSync(fixture.output, 'utf8'), /host path and token/)
 })
 
-test('private log containment rejects an external file without reading or deleting it', () => {
-  const fixture = cliFixture()
+test('private log containment rejects an external file without reading or deleting it', (context) => {
+  const fixture = cliFixture(context)
   const externalDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-external-log-'))
+  context.after(() => fs.rmSync(externalDirectory, { recursive: true, force: true }))
   const externalLog = path.join(externalDirectory, 'renovate.jsonl')
   const secretMarker = 'external-log-must-not-be-read'
   fs.writeFileSync(externalLog, secretMarker)
@@ -536,8 +539,8 @@ test('private log containment rejects an external file without reading or deleti
   assert.doesNotMatch(fs.readFileSync(fixture.output, 'utf8'), new RegExp(secretMarker))
 })
 
-test('private log containment rejects symlinks without following or deleting them', () => {
-  const fixture = cliFixture()
+test('private log containment rejects symlinks without following or deleting them', (context) => {
+  const fixture = cliFixture(context)
   const target = path.join(fixture.directory, 'external-target.jsonl')
   const secretMarker = 'symlink-target-must-not-be-read'
   fs.writeFileSync(target, secretMarker)
@@ -553,9 +556,10 @@ test('private log containment rejects symlinks without following or deleting the
   assert.doesNotMatch(JSON.stringify(receipt), new RegExp(secretMarker))
 })
 
-test('parent-directory symlink replacement preserves the external target through cleanup', () => {
-  const fixture = cliFixture()
+test('parent-directory symlink replacement preserves the external target through cleanup', (context) => {
+  const fixture = cliFixture(context)
   const externalDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-symlink-target-'))
+  context.after(() => fs.rmSync(externalDirectory, { recursive: true, force: true }))
   const externalLog = path.join(externalDirectory, 'renovate.jsonl')
   const secretMarker = 'parent-symlink-target-must-not-be-read-or-deleted'
   fs.writeFileSync(externalLog, secretMarker)
@@ -571,8 +575,8 @@ test('parent-directory symlink replacement preserves the external target through
   assert.doesNotMatch(JSON.stringify(receipt), new RegExp(secretMarker))
 })
 
-test('same-path directory replacement with matching owner and mode fails identity binding', () => {
-  const fixture = cliFixture()
+test('same-path directory replacement with matching owner and mode fails identity binding', (context) => {
+  const fixture = cliFixture(context)
   const originalIdentity = fixture.values['--log-directory-identity']
   const replacementDirectory = path.join(fixture.directory, 'replacement-private-log')
   fs.mkdirSync(replacementDirectory, { mode: 0o700 })
@@ -590,8 +594,8 @@ test('same-path directory replacement with matching owner and mode fails identit
   assert.match(receipt.facts['Structured evidence'], /identity changed after runner creation/)
 })
 
-test('special permission bits fail the exact private-directory mode contract', () => {
-  const fixture = cliFixture()
+test('special permission bits fail the exact private-directory mode contract', (context) => {
+  const fixture = cliFixture(context)
   fs.chmodSync(fixture.logDirectory, 0o1700)
 
   const receipt = writeRenovateReceipt({ values: fixture.values, repositories: expected })
@@ -601,8 +605,8 @@ test('special permission bits fail the exact private-directory mode contract', (
   assert.match(receipt.facts['Structured evidence'], /does not have mode 0700/)
 })
 
-test('a skipped Renovate action records no raw log and removes the exact empty directory', () => {
-  const fixture = cliFixture({
+test('a skipped Renovate action records no raw log and removes the exact empty directory', (context) => {
+  const fixture = cliFixture(context, {
     createLog: false,
     tokenOutcome: 'failure',
     actionOutcome: 'skipped',
@@ -618,8 +622,8 @@ test('a skipped Renovate action records no raw log and removes the exact empty d
   assert.doesNotMatch(receipt.repair, /containment failure/)
 })
 
-test('unexpected private-directory entries make cleanup fail closed after raw-log deletion', () => {
-  const fixture = cliFixture()
+test('unexpected private-directory entries make cleanup fail closed after raw-log deletion', (context) => {
+  const fixture = cliFixture(context)
   fs.writeFileSync(path.join(fixture.logDirectory, 'unexpected-entry'), 'bounded')
 
   const receipt = writeRenovateReceipt({ values: fixture.values, repositories: expected })
@@ -632,15 +636,15 @@ test('unexpected private-directory entries make cleanup fail closed after raw-lo
   assert.match(receipt.repair, /unexpected entries/)
 })
 
-test('run receipt write fails closed and summary write fails open after receipt publication', () => {
-  const outputFailure = cliFixture()
+test('run receipt write fails closed and summary write fails open after receipt publication', (context) => {
+  const outputFailure = cliFixture(context)
   fs.mkdirSync(outputFailure.output)
   const failed = spawnSync(process.execPath, outputFailure.arguments_)
   assert.equal(failed.status, 64)
   assert.equal(fs.existsSync(outputFailure.logFile), false)
   assert.equal(fs.existsSync(outputFailure.summary), false)
 
-  const summaryFailure = cliFixture()
+  const summaryFailure = cliFixture(context)
   fs.mkdirSync(summaryFailure.summary)
   const passed = spawnSync(process.execPath, summaryFailure.arguments_)
   assert.equal(passed.status, 0)

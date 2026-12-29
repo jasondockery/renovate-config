@@ -702,8 +702,8 @@ export function collectToolchainConsumerProblems(root, run = spawnSync) {
 
 export function extractRepository(root, resolvedSharedPreset, environment, run, resolvedNamedCombinedPreset = undefined) {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-repository-coverage-'))
-  fs.chmodSync(temporary, 0o700)
   try {
+    fs.chmodSync(temporary, 0o700)
     const env = extractionEnvironment(environment, temporary)
     const sharedPresetReferences = findSharedPresetReferences(root)
     if (sharedPresetReferences.length > 0) {

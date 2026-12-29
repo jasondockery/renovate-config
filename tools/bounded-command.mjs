@@ -150,7 +150,7 @@ export function runCommandLane({
     try {
       child = spawn(process.execPath, [supervisor, '--', command, ...arguments_], {
         cwd,
-        env: process.env,
+        env: { ...process.env, NODE_DISABLE_COMPILE_CACHE: '1' },
         detached: process.platform !== 'win32',
         stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       })

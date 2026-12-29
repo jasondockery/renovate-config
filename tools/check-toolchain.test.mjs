@@ -19,13 +19,13 @@ const FIXTURE_NODE_VERSION = '20.11.1'
 const FIXTURE_PNPM_VERSION = '9.15.5'
 
 test('rejects a former production version in an unregistered live surface', (context) => {
-  const repoRoot = fixture({ 'README.md': 'Requires Node 20.10.0.\n' })
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
+  const repoRoot = fixture(context, { 'README.md': 'Requires Node 20.10.0.\n' })
   assert.match(collectUnclassifiedToolchainLiterals(repoRoot, 'README.md\0').join('\n'), /README\.md:1/)
 })
 
-function fixture(files = {}) {
+function fixture(context, files = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-toolchain-'))
+  context.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const defaults = {
     '.node-version': `${FIXTURE_NODE_VERSION}\n`,
     '.nvmrc': `${FIXTURE_NODE_VERSION}\n`,
@@ -48,8 +48,7 @@ function fixture(files = {}) {
 }
 
 test('reports an unplannable mirror instead of discarding every diagnostic', (context) => {
-  const repoRoot = fixture()
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
+  const repoRoot = fixture(context)
   fs.rmSync(path.join(repoRoot, 'mise.toml'))
   const problems = collectToolchainProblems({
     repoRoot,
@@ -61,10 +60,9 @@ test('reports an unplannable mirror instead of discarding every diagnostic', (co
 })
 
 test('reads a [tools] header with a trailing comment exactly as the writer does', (context) => {
-  const repoRoot = fixture({
+  const repoRoot = fixture(context, {
     'mise.toml': `[tools] # pinned by policy\nnode = "${FIXTURE_NODE_VERSION}"\n`,
   })
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
   // A stricter reader here would report a missing node key for a file the
   // writer already considers synchronized: a failure sync can never clear.
   assert.deepEqual(
@@ -78,14 +76,12 @@ test('reads a [tools] header with a trailing comment exactly as the writer does'
 })
 
 test('classifies literals from the filesystem when Git metadata is absent', (context) => {
-  const repoRoot = fixture({ 'docs/install.md': 'Requires Node 20.10.0.\n' })
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
+  const repoRoot = fixture(context, { 'docs/install.md': 'Requires Node 20.10.0.\n' })
   assert.match(collectUnclassifiedToolchainLiterals(repoRoot).join('\n'), /docs\/install\.md:1/)
 })
 
 test('accepts synchronized declarations and exact running versions', (context) => {
-  const repoRoot = fixture()
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
+  const repoRoot = fixture(context)
   assert.deepEqual(
     collectToolchainProblems({
       repoRoot,
@@ -97,13 +93,12 @@ test('accepts synchronized declarations and exact running versions', (context) =
 })
 
 test('reports declaration, runtime, package-manager, and CI drift together', (context) => {
-  const repoRoot = fixture({
+  const repoRoot = fixture(context, {
     '.nvmrc': '24.17.0\n',
     'mise.toml': '[tools]\nnode = "24.17.0"\npnpm = "11.8.0"\n',
     '.github/workflows/ci.yml':
       'uses: actions/setup-node@0000000000000000000000000000000000000000\nwith:\n  node-version-file: .node-version\n---\nuses: actions/setup-node@0000000000000000000000000000000000000000\nwith:\n  node-version-file: .nvmrc\n',
   })
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
   const problems = collectToolchainProblems({
     repoRoot,
     nodeVersion: 'v26.5.0',
@@ -117,11 +112,10 @@ test('reports declaration, runtime, package-manager, and CI drift together', (co
 })
 
 test('accepts a repository node pin below an explicit checkout path', (context) => {
-  const repoRoot = fixture({
+  const repoRoot = fixture(context, {
     '.github/workflows/ci.yml':
       'uses: actions/setup-node@0000000000000000000000000000000000000000\nwith:\n  node-version-file: renovate-config/.node-version\n',
   })
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
   assert.deepEqual(
     collectToolchainProblems({
       repoRoot,
@@ -133,10 +127,9 @@ test('accepts a repository node pin below an explicit checkout path', (context) 
 })
 
 test('rejects pnpm script execution that can perform an implicit install', (context) => {
-  const repoRoot = fixture({
+  const repoRoot = fixture(context, {
     'pnpm-workspace.yaml': 'verifyDepsBeforeRun: install\nenableModulesDir: false\n',
   })
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
   assert.match(
     collectToolchainProblems({
       repoRoot,
@@ -148,10 +141,9 @@ test('rejects pnpm script execution that can perform an implicit install', (cont
 })
 
 test('rejects dependency-free pnpm scripts that can write node_modules metadata', (context) => {
-  const repoRoot = fixture({
+  const repoRoot = fixture(context, {
     'pnpm-workspace.yaml': 'verifyDepsBeforeRun: false\nenableModulesDir: true\n',
   })
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
   assert.match(
     collectToolchainProblems({
       repoRoot,
@@ -163,10 +155,9 @@ test('rejects dependency-free pnpm scripts that can write node_modules metadata'
 })
 
 test('rejects dependency-free pnpm scripts that can synthesize a lockfile', (context) => {
-  const repoRoot = fixture({
+  const repoRoot = fixture(context, {
     'pnpm-workspace.yaml': 'verifyDepsBeforeRun: false\nenableModulesDir: false\n',
   })
-  context.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }))
   assert.match(collectToolchainProblems({
     repoRoot, nodeVersion: 'v20.11.1', userAgent: 'pnpm/9.15.5 npm/? node/v20.11.1 darwin arm64',
   }).join('\n'), /must disable lockfile/u)
@@ -180,8 +171,8 @@ function probeReturning(versions) {
   }
 }
 
-test('nested parity accepts child processes resolving the pinned node and pnpm', () => {
-  const repoRoot = fixture()
+test('nested parity accepts child processes resolving the pinned node and pnpm', (context) => {
+  const repoRoot = fixture(context)
   assert.deepEqual(
     collectRuntimeParityProblems({
       repoRoot,
@@ -197,8 +188,8 @@ test('pnpm ownership accepts Corepack and rejects a standalone manager', () => {
   assert.deepEqual(collectPnpmOwnerProblems({ resolvePnpm: () => '/custom/shim/pnpm' }), [])
 })
 
-test('nested parity strips the corepack integrity suffix before comparing', () => {
-  const repoRoot = fixture({
+test('nested parity strips the corepack integrity suffix before comparing', (context) => {
+  const repoRoot = fixture(context, {
     'package.json': JSON.stringify({
       packageManager: 'pnpm@9.15.5+sha512.abc123',
       engines: { node: '20.11.1', pnpm: '9.15.5' },
@@ -213,8 +204,8 @@ test('nested parity strips the corepack integrity suffix before comparing', () =
   )
 })
 
-test('nested parity distinguishes missing, offline Corepack, and timed-out pnpm probes', () => {
-  const repoRoot = fixture()
+test('nested parity distinguishes missing, offline Corepack, and timed-out pnpm probes', (context) => {
+  const repoRoot = fixture(context)
   const run = (pnpmResult) =>
     collectRuntimeParityProblems({
       repoRoot,
@@ -241,8 +232,8 @@ test('nested parity distinguishes missing, offline Corepack, and timed-out pnpm 
   )
 })
 
-test('node and pnpm probes share missing, timeout, signal, nonzero, and mismatch diagnostics', () => {
-  const repoRoot = fixture()
+test('node and pnpm probes share missing, timeout, signal, nonzero, and mismatch diagnostics', (context) => {
+  const repoRoot = fixture(context)
   const run = (commandResult, command = 'node') =>
     collectRuntimeParityProblems({
       repoRoot,
@@ -296,8 +287,8 @@ test('probes launch directly on posix and via the command interpreter on win32',
   assert.deepEqual(win.args, ['/d', '/s', '/c', 'pnpm --version'])
 })
 
-test('nested parity probes run at repoRoot with Corepack networking disabled', () => {
-  const repoRoot = fixture()
+test('nested parity probes run at repoRoot with Corepack networking disabled', (context) => {
+  const repoRoot = fixture(context)
   const optionsSeen = []
   collectRuntimeParityProblems({
     repoRoot,
@@ -307,17 +298,21 @@ test('nested parity probes run at repoRoot with Corepack networking disabled', (
     },
   })
   assert.deepEqual(
-    optionsSeen.map(({ cwd, env }) => ({ cwd, corepackNetwork: env.COREPACK_ENABLE_NETWORK })),
+    optionsSeen.map(({ cwd, env }) => ({
+      cwd,
+      corepackNetwork: env.COREPACK_ENABLE_NETWORK,
+      disableCompileCache: env.NODE_DISABLE_COMPILE_CACHE,
+    })),
     [
-      { cwd: repoRoot, corepackNetwork: '0' },
-      { cwd: repoRoot, corepackNetwork: '0' },
+      { cwd: repoRoot, corepackNetwork: '0', disableCompileCache: '1' },
+      { cwd: repoRoot, corepackNetwork: '0', disableCompileCache: '1' },
     ]
   )
 })
 
 test('a PATH-shadowing pnpm is caught by the real default probe, launched from repoRoot', (t) => {
   if (process.platform === 'win32') return t.skip('posix shell fixture')
-  const repoRoot = fixture()
+  const repoRoot = fixture(t)
   fs.writeFileSync(path.join(repoRoot, 'probe-marker.txt'), '9.9.9\n')
   const shadow = path.join(repoRoot, 'shadow bin')
   fs.mkdirSync(shadow)
@@ -336,12 +331,9 @@ test('a PATH-shadowing pnpm is caught by the real default probe, launched from r
 
 test('the CLI entrypoint is realpath-aware and importing it stays silent', (t) => {
   if (process.platform === 'win32') return t.skip('symlink fixture')
-  const repoRoot = fixture({ '.node-version': 'not-exact\n' })
+  const repoRoot = fixture(t, { '.node-version': 'not-exact\n' })
   const links = fs.mkdtempSync(path.join(os.tmpdir(), 'toolchain links with spaces-'))
-  t.after(() => {
-    fs.rmSync(repoRoot, { recursive: true, force: true })
-    fs.rmSync(links, { recursive: true, force: true })
-  })
+  t.after(() => fs.rmSync(links, { recursive: true, force: true }))
   const link = path.join(links, 'check toolchain.mjs')
   fs.symlinkSync(SCRIPT, link)
   const invoked = spawnSync(process.execPath, [link], {

@@ -68,17 +68,22 @@ function gitIn(directory, arguments_) {
 
 function materializeGitSubmodulesFixture(repoRoot) {
   const fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-gitmodules-'))
-  fs.chmodSync(fixtureDir, 0o700)
-  fs.copyFileSync(path.join(repoRoot, GITMODULES_FIXTURE), path.join(fixtureDir, '.gitmodules'))
-  gitIn(fixtureDir, ['init'])
-  gitIn(fixtureDir, ['config', 'user.email', 'groundwork-core-policy@example.test'])
-  gitIn(fixtureDir, ['config', 'user.name', 'groundwork-core-policy'])
-  gitIn(fixtureDir, ['config', 'commit.gpgsign', 'false'])
-  gitIn(fixtureDir, ['add', '.gitmodules'])
-  gitIn(fixtureDir, ['update-index', '--add', '--cacheinfo', `160000,${CORE_GITLINK},core`])
-  gitIn(fixtureDir, ['update-index', '--add', '--cacheinfo', `160000,${OTHER_GITLINK},other`])
-  gitIn(fixtureDir, ['commit', '--quiet', '-m', 'gitmodules fixture'])
-  return fixtureDir
+  try {
+    fs.chmodSync(fixtureDir, 0o700)
+    fs.copyFileSync(path.join(repoRoot, GITMODULES_FIXTURE), path.join(fixtureDir, '.gitmodules'))
+    gitIn(fixtureDir, ['init'])
+    gitIn(fixtureDir, ['config', 'user.email', 'groundwork-core-policy@example.test'])
+    gitIn(fixtureDir, ['config', 'user.name', 'groundwork-core-policy'])
+    gitIn(fixtureDir, ['config', 'commit.gpgsign', 'false'])
+    gitIn(fixtureDir, ['add', '.gitmodules'])
+    gitIn(fixtureDir, ['update-index', '--add', '--cacheinfo', `160000,${CORE_GITLINK},core`])
+    gitIn(fixtureDir, ['update-index', '--add', '--cacheinfo', `160000,${OTHER_GITLINK},other`])
+    gitIn(fixtureDir, ['commit', '--quiet', '-m', 'gitmodules fixture'])
+    return fixtureDir
+  } catch (error) {
+    fs.rmSync(fixtureDir, { force: true, recursive: true })
+    throw error
+  }
 }
 
 async function extractGitSubmodules(repoRoot, extractPackageFile, GlobalConfig) {

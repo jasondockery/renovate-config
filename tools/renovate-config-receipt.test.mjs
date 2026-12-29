@@ -64,8 +64,9 @@ test('workflow receipt preserves provenance, advisory budget, phases, and proof 
   assert.match(renderRenovateConfigSummary(receipt), /Local tests\/validation equivalent: `pnpm validate`/)
 })
 
-test('workflow receipt CLI validates all intent before writing', () => {
+test('workflow receipt CLI validates all intent before writing', (context) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-receipt-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const output = path.join(directory, 'receipt.json')
   const summary = path.join(directory, 'summary.md')
   const phases = path.join(directory, 'phases.tsv')
@@ -199,8 +200,9 @@ test('security receipt preserves implementation and private-caller provenance se
   assert.equal(receipt.runId, 456)
 })
 
-test('authoritative receipt output fails closed while an advisory summary fails open', () => {
+test('authoritative receipt output fails closed while an advisory summary fails open', (context) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'renovate-receipt-output-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
   const receiptInput = {
     title: 'CI',
     result: 'passed',
